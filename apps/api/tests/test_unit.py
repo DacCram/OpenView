@@ -141,3 +141,4 @@ async def test_get_quotes_stale_on_failure(monkeypatch):
     assert len(qs) == 2 and stale
     with pytest.raises(UpstreamError):
         await services.get_quotes(["ZZZ"])
+

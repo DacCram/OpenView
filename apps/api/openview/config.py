@@ -8,7 +8,9 @@ from pathlib import Path
 def _load_dotenv() -> None:
     """Minimal .env loader (no dependency). Looks in cwd, apps/api and repo root."""
     here = Path(__file__).resolve()
-    for p in [Path.cwd() / ".env", here.parents[1] / ".env", here.parents[3] / ".env"]:
+    parents = here.parents  # shallow in containers (/app/openview/config.py)
+    candidates = [Path.cwd() / ".env"] + [parents[i] / ".env" for i in (1, 3) if i < len(parents)]
+    for p in candidates:
         try:
             if not p.is_file():
                 continue
