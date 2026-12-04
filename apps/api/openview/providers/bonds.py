@@ -18,7 +18,8 @@ from . import yahoo
 
 log = logging.getLogger("openview.bonds")
 
-UA = {"User-Agent": "OpenView/0.2 (+self-hosted market dashboard)", "Accept": "text/csv,*/*"}
+# NOTE: FRED's edge tarpits custom/browser User-Agents from datacenter IPs (Oracle) but serves the stock httpx UA -> do not set one.
+UA = {"Accept": "text/csv,*/*"}
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv"
 FRED_TTL = 3600
 FRED_LOOKBACK_DAYS = 400  # ~13 months: enough for the 1y-ago point
@@ -65,7 +66,7 @@ def parse_fred_csv(text: str) -> list[tuple[str, float]]:
 async def fetch_fred_series(series: str, sem: asyncio.Semaphore | None = None) -> list[list[Any]]:
     start = (datetime.now(timezone.utc) - timedelta(days=FRED_LOOKBACK_DAYS)).date().isoformat()
     async with sem or asyncio.Semaphore(1):
-        async with httpx.AsyncClient(headers=UA, timeout=httpx.Timeout(20.0, connect=8.0), follow_redirects=True) as c:
+        async with httpx.AsyncClient(headers=UA, timeout=httpx.Timeout(10.0, connect=5.0), follow_redirects=True) as c:
             r = await c.get(FRED_URL, params={"id": series, "cosd": start})
             r.raise_for_status()
     rows = parse_fred_csv(r.text)
