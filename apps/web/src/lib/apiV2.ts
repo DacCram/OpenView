@@ -49,3 +49,73 @@ export interface BondsResponse {
   stale?: boolean
 }
 export const BONDS_PATH = '/api/bonds'
+
+// ================= v3 =================
+// ---- Dossier ----
+export type Rating = 'Strong Sell' | 'Sell' | 'Neutral' | 'Buy' | 'Strong Buy'
+export interface DossierStats {
+  marketCap: number | null; pe: number | null; forwardPe: number | null; peg: number | null; dividendYield: number | null /* percent, e.g. 0.52 = 0.52% */
+  evEbitda: number | null; priceSales: number | null; priceBook: number | null
+  grossMargin: number | null; operatingMargin: number | null; netMargin: number | null /* percent */
+  revenueGrowth: number | null /* YoY percent */; roe: number | null /* percent */; debtEquity: number | null
+  beta: number | null; shortPctFloat: number | null /* percent */; eps: number | null
+  high52w: number | null; low52w: number | null; avgVolume30d: number | null
+  nextEarnings: { date: number | null; daysUntil: number | null; epsEstimate: number | null; time: 'bmo' | 'amc' | null }
+}
+export interface TechItem { name: string; value: number | null; action: 'Buy' | 'Sell' | 'Neutral' }
+export interface TechGroup { buy: number; neutral: number; sell: number; items: TechItem[] }
+export interface Technicals {
+  summary: Rating; score: number /* -1..1 */
+  oscillators: TechGroup; movingAverages: TechGroup; overall: { buy: number; neutral: number; sell: number }
+}
+export interface AnalystView {
+  rating: Rating | null; recommendationMean: number | null /* 1 strong buy .. 5 strong sell */
+  counts: { strongBuy: number; buy: number; hold: number; sell: number; strongSell: number } | null
+  target: { low: number | null; mean: number | null; median: number | null; high: number | null; current: number | null; upsidePct: number | null } | null
+  numAnalysts: number | null; source: string
+}
+export interface DossierNews { id: string; title: string; url: string; source: string; publishedAt: number; summary?: string; imageUrl?: string }
+export interface Filing { form: string; date: string; url: string; description: string | null }
+export interface Dossier {
+  symbol: string; name: string | null; exchange: string | null; sector: string | null; industry: string | null; asOf: number
+  stats: DossierStats
+  performance: Record<'1W' | '1M' | '3M' | '6M' | 'YTD' | '1Y', number | null> /* percent */
+  seasonals: { series: { year: number; points: { doy: number; pct: number }[] }[] } /* current, last, two years ago; cumulative YTD % by day-of-year */
+  technicals: Technicals | null
+  analyst: AnalystView | null
+  news: DossierNews[]
+  filings: Filing[]
+  stale?: boolean
+}
+export const dossierPath = (symbol: string) => `/api/dossier/${encodeURIComponent(symbol)}`
+
+// ---- Corporate bonds ----
+export interface CreditTier { id: 'IG' | 'AAA' | 'AA' | 'A' | 'BBB' | 'HY'; name: string; yield: number | null; oasBps: number | null; treasuryYield: number | null; changeBps: number | null; spark?: number[] }
+export interface BondIssuer {
+  symbol: string; issuer: string; cusip: string | null; coupon: number | null; maturity: string | null /* ISO date */; rating: string | null
+  price: number | null; yield: number; treasuryYield: number; gSpreadBps: number; source: string; asOf: string | null
+}
+export interface CorporateBonds {
+  asOf: string | null
+  tiers: CreditTier[]
+  issuers: BondIssuer[] /* empty when FINRA TRACE unavailable -> UI shows tiers + etfs with attribution */
+  etfs: { symbol: string; name: string; price: number; change: number; changePct: number; spark?: number[]; yield?: number | null }[]
+  sources: { name: string; status: 'ok' | 'blocked' | 'error' | 'skipped'; detail?: string }[]
+  stale?: boolean
+}
+export const CORP_BONDS_PATH = '/api/bonds/corporate'
+
+// ---- Watchlists ----
+export interface WatchlistDoc { id: number; name: string; symbols: string[]; position: number }
+export interface WatchlistsResponse { lists: WatchlistDoc[] }
+export const WATCHLISTS_PATH = '/api/watchlists'
+
+// ---- Events radar ----
+export interface EarningsEvent { symbol: string; name: string | null; date: number; time: 'bmo' | 'amc' | null; epsEstimate: number | null }
+export interface MacroEvent { date: number; title: string; region: 'US' | 'UK'; kind: string; source: string }
+export interface EventsResponse { earnings: EarningsEvent[]; macro: MacroEvent[]; stale?: boolean }
+export const eventsPath = (symbols: string[]) => `/api/events?symbols=${encodeURIComponent(symbols.join(','))}`
+
+// ---- Logo ----
+/** Normalised square opaque PNG (full-bleed ready). 404 => draw monogram. */
+export const logoUrl = (symbol: string, base = ''): string => `${base}/api/logo/${encodeURIComponent(symbol)}`

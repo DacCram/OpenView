@@ -28,3 +28,8 @@ Must work with ZERO API keys (yfinance + RSS + Binance WS + SEC EDGAR). Keys in 
 - **Secrets:** `FINNHUB_API_KEY` lives only in gitignored `.env` (local) and `infra/.env` (VM). NEVER print it, put it in `VITE_*`, tests, fixtures, docs or commits. Load it only through `config.settings`.
 - Drawings: `lightweight-charts-drawing` `DrawingManager` (see its `skills/` and `dist/index.d.ts`). Persist `exportJSON()` per symbol in localStorage (`ov.drawings.<SYMBOL>`) and `PUT /api/drawings/{symbol}` (debounced).
 - Chart page is full-viewport (`h-screen overflow-hidden`); no outer gutters.
+
+## v3 additions
+- Read ARCHITECTURE.md "v3". Theme tokens via Tailwind semantic classes (`bg-panel text-ink text-ink-2 border-line text-gain text-loss`); never hard-code hex for chrome. Charts take colours from `useChartPalette()`.
+- Anti-"vibecode" rules: no per-card `stale` chips, no neon glow/gradient fog, no pill clusters; 1px hairlines, whitespace, type hierarchy, `tabular-nums` figures; green/red only for price/performance.
+- Logos only through `<TickerLogo/>`; honest data only (never fabricate bond prices, dates or ratings).
