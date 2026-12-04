@@ -1,0 +1,10 @@
+# OPTIONAL. The default deployment uses a dashboard-managed (remotely managed)
+# tunnel with TUNNEL_TOKEN, so this file is NOT needed. Use it only for a
+# locally managed tunnel (`cloudflared tunnel create openview`).
+tunnel: <TUNNEL_UUID>
+credentials-file: /etc/cloudflared/<TUNNEL_UUID>.json
+
+ingress:
+  - hostname: api.example.com
+    service: http://api:8000
+  - service: http_status:404

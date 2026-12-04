@@ -1,0 +1,188 @@
+// Pure-TS indicator engine. All functions return arrays aligned 1:1 with the input (null = warm-up).
+export interface Bar { t: number; o: number; h: number; l: number; c: number; v: number }
+export type Series = (number | null)[]
+
+export function sma(values: number[], period: number): Series {
+  const out: Series = new Array(values.length).fill(null)
+  if (period < 1) return out
+  let sum = 0
+  for (let i = 0; i < values.length; i++) {
+    sum += values[i]
+    if (i >= period) sum -= values[i - period]
+    if (i >= period - 1) out[i] = sum / period
+  }
+  return out
+}
+
+export function ema(values: number[], period: number): Series {
+  const out: Series = new Array(values.length).fill(null)
+  if (period < 1 || values.length < period) return out
+  const k = 2 / (period + 1)
+  let prev = 0
+  for (let i = 0; i < period; i++) prev += values[i]
+  prev /= period
+  out[period - 1] = prev
+  for (let i = period; i < values.length; i++) {
+    prev = values[i] * k + prev * (1 - k)
+    out[i] = prev
+  }
+  return out
+}
+
+export function bollinger(values: number[], period = 20, mult = 2) {
+  const mid = sma(values, period)
+  const upper: Series = new Array(values.length).fill(null)
+  const lower: Series = new Array(values.length).fill(null)
+  for (let i = period - 1; i < values.length; i++) {
+    const m = mid[i]
+    if (m == null) continue
+    let s = 0
+    for (let j = i - period + 1; j <= i; j++) s += (values[j] - m) ** 2
+    const sd = Math.sqrt(s / period)
+    upper[i] = m + mult * sd
+    lower[i] = m - mult * sd
+  }
+  return { mid, upper, lower }
+}
+
+/** Session-anchored VWAP (resets on each UTC day). */
+export function vwap(bars: Bar[]): Series {
+  const out: Series = []
+  let pv = 0, vol = 0, day = -1
+  for (const b of bars) {
+    const d = Math.floor(b.t / 86400)
+    if (d !== day) { day = d; pv = 0; vol = 0 }
+    const tp = (b.h + b.l + b.c) / 3
+    pv += tp * b.v
+    vol += b.v
+    out.push(vol > 0 ? pv / vol : tp)
+  }
+  return out
+}
+
+export function trueRange(bars: Bar[]): number[] {
+  return bars.map((b, i) => {
+    if (i === 0) return b.h - b.l
+    const pc = bars[i - 1].c
+    return Math.max(b.h - b.l, Math.abs(b.h - pc), Math.abs(b.l - pc))
+  })
+}
+
+/** Wilder's ATR. */
+export function atr(bars: Bar[], period = 14): Series {
+  const tr = trueRange(bars)
+  const out: Series = new Array(bars.length).fill(null)
+  if (bars.length < period) return out
+  let prev = 0
+  for (let i = 0; i < period; i++) prev += tr[i]
+  prev /= period
+  out[period - 1] = prev
+  for (let i = period; i < bars.length; i++) {
+    prev = (prev * (period - 1) + tr[i]) / period
+    out[i] = prev
+  }
+  return out
+}
+
+export function supertrend(bars: Bar[], period = 10, mult = 3) {
+  const a = atr(bars, period)
+  const line: Series = new Array(bars.length).fill(null)
+  const dir: (1 | -1 | 0)[] = new Array(bars.length).fill(0)
+  let fu = 0, fl = 0, d: 1 | -1 = 1
+  for (let i = 0; i < bars.length; i++) {
+    const av = a[i]
+    if (av == null) continue
+    const hl2 = (bars[i].h + bars[i].l) / 2
+    const bu = hl2 + mult * av
+    const bl = hl2 - mult * av
+    const pc = i > 0 ? bars[i - 1].c : bars[i].c
+    if (line[i - 1] == null) { fu = bu; fl = bl; d = bars[i].c >= hl2 ? 1 : -1 }
+    else {
+      fu = bu < fu || pc > fu ? bu : fu
+      fl = bl > fl || pc < fl ? bl : fl
+      if (d === 1 && bars[i].c < fl) d = -1
+      else if (d === -1 && bars[i].c > fu) d = 1
+    }
+    line[i] = d === 1 ? fl : fu
+    dir[i] = d
+  }
+  return { line, dir }
+}
+
+/** Wilder RSI. */
+export function rsi(values: number[], period = 14): Series {
+  const out: Series = new Array(values.length).fill(null)
+  if (values.length <= period) return out
+  let g = 0, l = 0
+  for (let i = 1; i <= period; i++) {
+    const ch = values[i] - values[i - 1]
+    if (ch >= 0) g += ch; else l -= ch
+  }
+  g /= period; l /= period
+  out[period] = l === 0 ? 100 : 100 - 100 / (1 + g / l)
+  for (let i = period + 1; i < values.length; i++) {
+    const ch = values[i] - values[i - 1]
+    g = (g * (period - 1) + Math.max(ch, 0)) / period
+    l = (l * (period - 1) + Math.max(-ch, 0)) / period
+    out[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l)
+  }
+  return out
+}
+
+export function macd(values: number[], fast = 12, slow = 26, signalP = 9) {
+  const ef = ema(values, fast)
+  const es = ema(values, slow)
+  const line: Series = values.map((_, i) => (ef[i] != null && es[i] != null ? (ef[i] as number) - (es[i] as number) : null))
+  const first = line.findIndex((x) => x != null)
+  const signal: Series = new Array(values.length).fill(null)
+  if (first >= 0) {
+    const sub = ema(line.slice(first) as number[], signalP)
+    sub.forEach((v, i) => { signal[first + i] = v })
+  }
+  const hist: Series = line.map((v, i) => (v != null && signal[i] != null ? v - (signal[i] as number) : null))
+  return { line, signal, hist }
+}
+
+export function heikinAshi(bars: Bar[]): Bar[] {
+  const out: Bar[] = []
+  bars.forEach((b, i) => {
+    const c = (b.o + b.h + b.l + b.c) / 4
+    const o = i === 0 ? (b.o + b.c) / 2 : (out[i - 1].o + out[i - 1].c) / 2
+    out.push({ t: b.t, o, c, h: Math.max(b.h, o, c), l: Math.min(b.l, o, c), v: b.v })
+  })
+  return out
+}
+
+// ---- Indicator instance model used by the UI ----
+export type IndicatorKind = 'sma' | 'ema' | 'bb' | 'vwap' | 'supertrend' | 'volume' | 'rsi' | 'macd' | 'atr'
+export interface IndicatorInstance {
+  id: string
+  kind: IndicatorKind
+  period: number
+  period2?: number // supertrend multiplier / macd slow
+  color: string
+  visible: boolean
+}
+export const OVERLAYS: IndicatorKind[] = ['sma', 'ema', 'bb', 'vwap', 'supertrend']
+export const isOverlay = (k: IndicatorKind) => OVERLAYS.includes(k)
+export const INDICATOR_LABEL: Record<IndicatorKind, string> = {
+  sma: 'SMA', ema: 'EMA', bb: 'Bollinger Bands', vwap: 'VWAP', supertrend: 'Supertrend',
+  volume: 'Volume + MA', rsi: 'RSI', macd: 'MACD', atr: 'ATR',
+}
+export const INDICATOR_DEFAULTS: Record<IndicatorKind, { period: number; period2?: number; color: string }> = {
+  sma: { period: 50, color: '#FFB84D' },
+  ema: { period: 21, color: '#38E1FF' },
+  bb: { period: 20, period2: 2, color: '#B388FF' },
+  vwap: { period: 1, color: '#FF80AB' },
+  supertrend: { period: 10, period2: 3, color: '#00E676' },
+  volume: { period: 20, color: '#FFD54F' },
+  rsi: { period: 14, color: '#B388FF' },
+  macd: { period: 12, period2: 26, color: '#38E1FF' },
+  atr: { period: 14, color: '#FFB84D' },
+}
+export const DEFAULT_INDICATORS: IndicatorInstance[] = [
+  { id: 'd-sma50', kind: 'sma', ...INDICATOR_DEFAULTS.sma, visible: true },
+  { id: 'd-volume', kind: 'volume', ...INDICATOR_DEFAULTS.volume, visible: true },
+  { id: 'd-rsi', kind: 'rsi', ...INDICATOR_DEFAULTS.rsi, visible: false },
+  { id: 'd-macd', kind: 'macd', ...INDICATOR_DEFAULTS.macd, visible: false },
+]

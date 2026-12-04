@@ -1,0 +1,31 @@
+# Run from the infra/ directory:  docker compose up -d --build
+# Requires ../.env (copy from ../.env.example). Put TUNNEL_TOKEN in it.
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    image: openview-api:latest
+    container_name: openview-api
+    env_file: ../.env
+    environment:
+      OPENVIEW_DB_PATH: /data/openview.db
+    volumes:
+      - openview-data:/data
+    restart: unless-stopped
+    # No published ports: reachable only by cloudflared over the compose network.
+    expose:
+      - "8000"
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: openview-cloudflared
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in ../.env}
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  openview-data:
