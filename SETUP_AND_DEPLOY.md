@@ -76,7 +76,7 @@ VITE_API_BASE=https://api.yourdomain.com npm run deploy:cf
 1. Workers & Pages -> Create -> Pages -> Connect to Git -> select the repo.
 2. Framework preset None; **Root directory** `apps/web`; **Build command** `npm run build`; **Output directory** `dist`.
 3. Environment variable (Production and Preview): `VITE_API_BASE` = `https://api.yourdomain.com`.
-4. Save and deploy (e.g. `https://openview.pages.dev`). `apps/web/public/_headers` is applied automatically.
+4. Save and deploy (e.g. `https://openview.pages.dev`). `apps/web/public/_headers` is applied automatically. Pages does not read `wrangler.jsonc`, so for deep-link SPA fallback add `apps/web/public/_redirects` containing `/* /index.html 200` (not needed for 5a, where `not_found_handling` covers it).
 
 ## 6. Update CORS_ORIGINS
 On the VM edit `~/OpenView/.env`:

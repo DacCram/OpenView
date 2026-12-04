@@ -37,4 +37,4 @@ npm run dev
 
 Deploy: clone with `git clone https://github.com/DacCram/OpenView.git`; the API runs on an Oracle ARM64 VM via `infra/oracle-setup.sh` (loopback-only port, no 80/443) and the web app on Cloudflare Workers/Pages. See [SETUP_AND_DEPLOY.md](SETUP_AND_DEPLOY.md).
 
-Optional: copy `.env.example` to `.env` at the repo root and add keys. Tests: `pytest` in `apps/api`; `npm run typecheck` in `apps/web`.
+Optional: copy `.env.example` to `.env` at the repo root and add keys. Tests: `pip install -r requirements-dev.txt` then `python -m pytest -q` in `apps/api`; `npm test` and `npm run typecheck` in `apps/web`.

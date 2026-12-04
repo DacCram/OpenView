@@ -5,7 +5,7 @@ Must work with ZERO API keys (yfinance + RSS + Binance WS + SEC EDGAR). Keys in 
 
 ## Layout
 - `apps/web` React 19 + Vite + TS (strict) + Tailwind. Scripts: `dev`, `build`, `typecheck`. Dev proxy `/api` and `/ws` -> `http://localhost:8000`.
-- `apps/api` Python 3.12 + FastAPI + SQLite(WAL) + uvicorn. Package `openview`, entry `openview.main:app`. Tests in `apps/api/tests` (pytest).
+- `apps/api` Python 3.12 + FastAPI + SQLite(WAL) + uvicorn. Package `openview`, entry `openview.main:app`. Tests in `apps/api/tests` (pytest; dev deps in `requirements-dev.txt`).
 - `infra/` Dockerfile (ARM64), docker-compose.yml, cloudflared example, oracle-setup.sh. `SETUP_AND_DEPLOY.md` at root.
 - API contract: `ARCHITECTURE.md` section "API Contract". It is the source of truth; do not deviate without telling the orchestrator.
 

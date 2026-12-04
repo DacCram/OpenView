@@ -30,7 +30,10 @@ function Hero({ dash }: { dash: Dash | null }) {
     <Card className="!p-6">
       <div className="flex flex-wrap items-start justify-between gap-4 mb-2">
         <div>
-          <div className="label">{label}</div>
+          <div className="flex items-center gap-2">
+            <span className="label">{label}</span>
+            {c.data?.stale && <span className="text-[11px] text-amber-400" title="Showing cached data">stale</span>}
+          </div>
           <div className="flex items-baseline gap-3 mt-1">
             <span className="num text-4xl font-semibold tracking-tight">{fmtPrice(price)}</span>
             <span className={`num text-base ${dirClass(chg)}`}>{fmtPct(chg)}</span>
@@ -46,7 +49,6 @@ function Hero({ dash }: { dash: Dash | null }) {
       </div>
       <div className="h-[300px] md:h-[360px] relative">
         {candles.length > 0 ? <HeroChart candles={candles} intraday={tf === '1D' || tf === '1W'} /> : c.loading ? <Skeleton className="absolute inset-0" /> : <ErrorNote msg={c.error ?? 'No chart data'} onRetry={c.reload} />}
-        {c.data?.stale && <span className="absolute top-2 right-3 text-[11px] text-amber-400">stale</span>}
       </div>
     </Card>
   )

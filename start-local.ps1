@@ -33,8 +33,8 @@ if (-not (Test-Path $Py)) {
     if (-not $made) { & python -m venv $Venv }
     if (-not (Test-Path $Py)) { throw 'Failed to create virtualenv (is Python 3.12+ installed?)' }
 }
-Write-Host 'Installing API requirements ...'
-& $Py -m pip install --disable-pip-version-check -q -r (Join-Path $ApiDir 'requirements.txt')
+Write-Host 'Installing API requirements (runtime + dev/test) ...'
+& $Py -m pip install --disable-pip-version-check -q -r (Join-Path $ApiDir 'requirements-dev.txt')
 if ($LASTEXITCODE -ne 0) { throw 'pip install failed' }
 
 # --- Web deps ---
