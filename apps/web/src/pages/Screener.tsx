@@ -54,6 +54,8 @@ const COLS: Col[] = [
   { key: 'pctFrom52wHigh', label: '% from 52W high', fmt: (r) => fmtPct(r.pctFrom52wHigh), color: true },
 ]
 
+const LAST_KEY: keyof ScreenerRow = COLS[COLS.length - 1].key
+
 function NumPair({ label, a, b, onA, onB }: { label: string; a: string; b: string; onA: (v: string) => void; onB: (v: string) => void }) {
   return (
     <div><div className="label mb-1">{label}</div>
@@ -94,7 +96,7 @@ export function Screener() {
     try { await fn(); pushToast({ title: ok, body: '', tone: 'gain' }) } catch (e) { pushToast({ title: 'Request failed', body: e instanceof Error ? e.message : 'error', tone: 'loss' }) }
   }
   const header = (k: keyof ScreenerRow, label: string, left = false) => (
-    <th key={k} onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : -1 }))} className={`px-3 py-2 label cursor-pointer select-none whitespace-nowrap hover:text-white/80 ${left ? 'text-left' : 'text-right'}`}>
+    <th key={k} onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : -1 }))} className={`px-3 py-2 label cursor-pointer select-none whitespace-nowrap hover:text-white/80 ${left ? 'text-left sticky left-0 z-[2] bg-[#0e131b] rounded-l-2xl' : 'text-right'} ${k === LAST_KEY ? 'pr-5' : ''}`}>
       {label}{sort.key === k ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}
     </th>
   )
@@ -138,14 +140,15 @@ export function Screener() {
       <section className="glass-card p-2 md:p-4">
         <div className="text-[12px] text-white/40 px-3 pb-2">{shown.length} of {rows.length} stocks</div>
         {scr.loading && !scr.data ? <Skeleton className="h-96" /> : scr.error && !scr.data ? <ErrorNote msg={scr.error} onRetry={scr.reload} /> : rows.length === 0 ? <div className="p-6 text-[13px] text-white/45">The screener snapshot is still building. Try again in a minute.</div> : (
-          <div className="overflow-x-auto scroll-thin">
-            <table className="w-full text-[13px] border-separate border-spacing-0">
+          <div className="overflow-x-auto scroll-thin pb-2">
+            <table className="w-full min-w-[1180px] text-[13px] border-separate border-spacing-0">
+              <colgroup><col style={{ width: 210 }} />{COLS.map((c) => <col key={c.key} style={{ width: c.key === LAST_KEY ? 150 : 88 }} />)}</colgroup>
               <thead><tr>{header('symbol', 'Symbol', true)}{COLS.map((c) => header(c.key, c.label))}</tr></thead>
               <tbody>
                 {shown.slice(0, 500).map((r) => (
-                  <tr key={r.symbol} onClick={() => nav(`/charts/${encodeURIComponent(r.symbol)}`)} className="cursor-pointer hover:bg-white/5">
-                    <td className="px-3 py-2 rounded-l-full"><div className="flex items-center gap-2.5"><Avatar symbol={r.symbol} size={28} /><div><div className="font-semibold">{r.symbol}</div><div className="text-[11px] text-white/40 max-w-[160px] truncate">{r.name}</div></div></div></td>
-                    {COLS.map((c, i) => <td key={c.key} className={`px-3 py-2 text-right num whitespace-nowrap ${c.color ? dirClass(r[c.key] as number | null) : ''} ${i === COLS.length - 1 ? 'rounded-r-full' : ''}`}>{c.fmt(r)}</td>)}
+                  <tr key={r.symbol} onClick={() => nav(`/charts/${encodeURIComponent(r.symbol)}`)} className="group cursor-pointer hover:bg-white/5">
+                    <td className="px-3 py-2 sticky left-0 z-[1] bg-[#0e131b] group-hover:bg-[#1a212c] rounded-l-2xl"><div className="flex items-center gap-2.5"><Avatar symbol={r.symbol} size={28} /><div><div className="font-semibold">{r.symbol}</div><div className="text-[11px] text-white/40 max-w-[140px] truncate">{r.name}</div></div></div></td>
+                    {COLS.map((c, i) => <td key={c.key} className={`px-3 py-2 text-right num whitespace-nowrap ${c.color ? dirClass(r[c.key] as number | null) : ''} ${i === COLS.length - 1 ? 'rounded-r-2xl pr-5' : ''}`}>{c.fmt(r)}</td>)}
                   </tr>
                 ))}
                 {shown.length === 0 && <tr><td colSpan={COLS.length + 1} className="p-6 text-center text-white/40">No stocks match these filters.</td></tr>}

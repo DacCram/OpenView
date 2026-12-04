@@ -1,17 +1,19 @@
 # syntax=docker/dockerfile:1
 # Build context: repo root.  docker build -f infra/Dockerfile .
-# Multi-arch safe (linux/arm64 and linux/amd64) - no arch-specific bits.
+# Multi-arch (linux/arm64 and linux/amd64). Every dependency in
+# apps/api/requirements.txt ships a manylinux aarch64 cp312 (or abi3) wheel
+# (verified: curl_cffi, pydantic-core, uvloop, httptools, websockets, lxml,
+# numpy, pandas, pyyaml, watchfiles, cffi, protobuf), so NO compiler is needed.
+# --only-binary=:all: makes pip fall back to an older wheel-bearing release
+# instead of silently trying a slow/failing source build on ARM.
 
 # ---- builder: install deps into a venv ----
 FROM python:3.12-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
-RUN apt-get update \
- && apt-get install -y --no-install-recommends build-essential \
- && rm -rf /var/lib/apt/lists/*
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 COPY apps/api/requirements.txt /tmp/requirements.txt
-RUN pip install -r /tmp/requirements.txt
+RUN pip install --only-binary=:all: -r /tmp/requirements.txt
 
 # ---- runtime ----
 FROM python:3.12-slim AS runtime
@@ -21,7 +23,11 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app \
     OPENVIEW_DB_PATH=/data/openview.db
 
-RUN useradd --system --create-home --uid 10001 openview \
+# ca-certificates: TLS to Yahoo/SEC/RSS/Binance (python:slim usually has it; be explicit).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --create-home --uid 10001 openview \
  && mkdir -p /data /app \
  && chown -R openview:openview /data /app
 
@@ -30,6 +36,8 @@ COPY --chown=openview:openview apps/api/ /app/
 
 WORKDIR /app
 USER openview
+# /data is chowned to uid 10001 BEFORE the VOLUME line, so a fresh named volume
+# inherits that ownership and SQLite can create openview.db, -wal and -shm there.
 VOLUME ["/data"]
 EXPOSE 8000
 

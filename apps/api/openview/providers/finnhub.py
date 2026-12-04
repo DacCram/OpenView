@@ -51,10 +51,7 @@ class FinnhubStream:
                     for s in self.symbols:
                         await ws.send(json.dumps({"type": "subscribe", "symbol": s}))
                     async for raw in ws:
-                        msg = json.loads(raw)
-                        if msg.get("type") == "trade":
-                            for t in msg.get("data", []):
-                                await self.on_tick(t["s"], float(t["p"]), int(t["t"] / 1000), t.get("v"))
+                        await self._handle(raw)
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # noqa: BLE001
@@ -63,6 +60,24 @@ class FinnhubStream:
                 self._ws = None
             await asyncio.sleep(min(backoff, 30))
             backoff *= 2
+
+    async def _handle(self, raw: str | bytes) -> None:
+        """Parse one frame; malformed frames/ticks are skipped instead of dropping the connection."""
+        try:
+            msg = json.loads(raw)
+        except ValueError:
+            return
+        if not isinstance(msg, dict) or msg.get("type") != "trade" or not isinstance(msg.get("data"), list):
+            return  # ping / error / unknown frames
+        for t in msg["data"]:
+            try:
+                tick = (str(t["s"]), float(t["p"]), int(t["t"] / 1000), t.get("v"))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+            try:
+                await self.on_tick(*tick)
+            except Exception as e:  # noqa: BLE001
+                log.warning("finnhub tick callback failed: %s", type(e).__name__)
 
     async def stop(self) -> None:
         self.symbols = set()

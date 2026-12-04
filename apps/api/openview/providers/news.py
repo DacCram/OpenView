@@ -97,14 +97,23 @@ async def _finnhub(client: httpx.AsyncClient, symbol: str | None) -> list[dict[s
         else:
             r = await client.get("https://finnhub.io/api/v1/news", params={"category": "general", "token": settings.finnhub_api_key}, timeout=10)
         r.raise_for_status()
-        return [{
-            "id": f"fh{n['id']}", "title": n["headline"], "url": n["url"], "source": n.get("source") or "Finnhub",
-            "publishedAt": int(n["datetime"]), "symbols": [symbol] if symbol else [],
-            **({"summary": n["summary"][:400]} if n.get("summary") else {}),
-            **({"imageUrl": n["image"]} if n.get("image") else {}),
-        } for n in r.json()[:40]]
-    except (httpx.HTTPError, KeyError, ValueError, TypeError):
+        payload = r.json()
+        if not isinstance(payload, list):
+            return []
+    except (httpx.HTTPError, ValueError):
         return []
+    out: list[dict[str, Any]] = []
+    for n in payload[:40]:
+        try:
+            out.append({
+                "id": f"fh{n['id']}", "title": n["headline"], "url": n["url"], "source": n.get("source") or "Finnhub",
+                "publishedAt": int(n["datetime"]), "symbols": [symbol] if symbol else [],
+                **({"summary": n["summary"][:400]} if n.get("summary") else {}),
+                **({"imageUrl": n["image"]} if n.get("image") else {}),
+            })
+        except (KeyError, ValueError, TypeError, AttributeError):
+            continue  # skip malformed item, keep the rest
+    return out
 
 
 async def fetch_news(symbols: list[str] | None, known: set[str] | None = None, limit: int = 60) -> list[dict[str, Any]]:

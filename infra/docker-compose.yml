@@ -1,5 +1,16 @@
 # Run from the infra/ directory:  docker compose up -d --build
-# Requires ../.env (copy from ../.env.example). Put TUNNEL_TOKEN in it.
+# Interpolation (OPENVIEW_HOST_PORT, TUNNEL_TOKEN) is read from infra/.env, which
+# oracle-setup.sh symlinks to ../.env. Manually: ln -s ../.env infra/.env
+# (or pass --env-file ../.env). Requires ../.env (copy from ../.env.example).
+#
+# Ports: this stack NEVER binds host ports 80/443. The api is published only on
+# loopback (127.0.0.1:${OPENVIEW_HOST_PORT:-8000}) for health checks and for a
+# host-level reverse proxy (Caddy) or host cloudflared. Never on 0.0.0.0.
+#
+# Optional bundled tunnel: `docker compose --profile tunnel up -d` (needs
+# TUNNEL_TOKEN). Skip it if you already run Caddy or cloudflared on the host.
+name: openview   # fixed project name: no clash with other compose projects on the VM
+
 services:
   api:
     build:
@@ -9,23 +20,39 @@ services:
     container_name: openview-api
     env_file: ../.env
     environment:
-      OPENVIEW_DB_PATH: /data/openview.db
+      OPENVIEW_DB_PATH: /data/openview.db   # overrides the ./data path from .env
     volumes:
       - openview-data:/data
+    ports:
+      - "127.0.0.1:${OPENVIEW_HOST_PORT:-8000}:8000"
+    init: true
     restart: unless-stopped
-    # No published ports: reachable only by cloudflared over the compose network.
-    expose:
-      - "8000"
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # The Dockerfile HEALTHCHECK (GET /api/health) is inherited.
 
   cloudflared:
+    profiles: ["tunnel"]
     image: cloudflare/cloudflared:latest
     container_name: openview-cloudflared
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in ../.env}
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   openview-data:
+    name: openview-data

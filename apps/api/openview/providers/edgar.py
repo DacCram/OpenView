@@ -40,7 +40,9 @@ async def _cik(client: httpx.AsyncClient, symbol: str) -> int | None:
         r.raise_for_status()
         data = {v["ticker"].upper(): v["cik_str"] for v in r.json().values()}
         await cache_set("edgar:tickers", data, 7 * 86400)
-    return data.get(symbol.upper().replace("-", "."))  # BRK-B -> BRK.B (EDGAR style)
+    sym = symbol.upper()
+    # SEC lists share classes with a hyphen (BRK-B); tolerate dotted input (BRK.B) too.
+    return data.get(sym) or data.get(sym.replace(".", "-")) or data.get(sym.replace("-", "."))
 
 
 def extract_metrics(facts: dict[str, Any]) -> dict[str, Any]:

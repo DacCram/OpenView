@@ -61,7 +61,7 @@ function Indices({ dash }: { dash: Dash | null }) {
           {dash.indices.map((i) => (
             <div key={i.symbol} onClick={() => nav(`/charts/${encodeURIComponent(i.symbol)}`)} className="flex items-center gap-3 px-2 py-2 rounded-full hover:bg-white/5 cursor-pointer">
               <div className="min-w-0 flex-1"><div className="text-[13px] font-semibold">{i.name}</div><div className="text-[11px] text-white/40">{symLabel(i.symbol)}</div></div>
-              <Sparkline data={i.spark} />
+              <Sparkline data={i.spark} changePct={i.quote.changePct} />
               <div className="text-right w-24"><div className="num text-[13px]">{fmtPrice(i.quote.price)}</div><Delta v={i.quote.changePct} className="text-[11px]" /></div>
             </div>
           ))}
@@ -113,7 +113,7 @@ function Macro({ dash }: { dash: Dash | null }) {
             {!dash ? <Skeleton className="h-16" /> : !m.v ? <div className="text-[13px] text-white/40">Unavailable</div> : (
               <div className="flex items-center justify-between gap-2">
                 <div><div className="num text-xl font-semibold">{fmtPrice(m.v.quote.price)}</div><Delta v={m.v.quote.changePct} className="text-[12px]" /></div>
-                <Sparkline data={m.v.spark} width={90} height={40} />
+                <Sparkline data={m.v.spark} changePct={m.v.quote.changePct} width={90} height={40} />
               </div>
             )}
           </div>

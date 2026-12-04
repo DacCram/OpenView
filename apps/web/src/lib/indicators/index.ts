@@ -2,29 +2,38 @@
 export interface Bar { t: number; o: number; h: number; l: number; c: number; v: number }
 export type Series = (number | null)[]
 
+const ok = Number.isFinite
+
+/** Simple moving average. Any window containing a non-finite value yields null (no NaN poisoning). */
 export function sma(values: number[], period: number): Series {
   const out: Series = new Array(values.length).fill(null)
-  if (period < 1) return out
-  let sum = 0
+  if (!(period >= 1)) return out
+  let sum = 0, bad = 0
   for (let i = 0; i < values.length; i++) {
-    sum += values[i]
-    if (i >= period) sum -= values[i - period]
-    if (i >= period - 1) out[i] = sum / period
+    if (ok(values[i])) sum += values[i]; else bad++
+    if (i >= period) { if (ok(values[i - period])) sum -= values[i - period]; else bad-- }
+    if (i >= period - 1 && bad === 0) out[i] = sum / period
   }
   return out
 }
 
+/** EMA seeded with the SMA of the first `period` values. Non-finite inputs are skipped (null output, state kept). */
 export function ema(values: number[], period: number): Series {
   const out: Series = new Array(values.length).fill(null)
-  if (period < 1 || values.length < period) return out
+  if (!(period >= 1) || values.length < period) return out
   const k = 2 / (period + 1)
-  let prev = 0
-  for (let i = 0; i < period; i++) prev += values[i]
-  prev /= period
-  out[period - 1] = prev
-  for (let i = period; i < values.length; i++) {
-    prev = values[i] * k + prev * (1 - k)
-    out[i] = prev
+  let prev: number | null = null
+  let sum = 0, cnt = 0
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i]
+    if (!ok(v)) continue
+    if (prev == null) {
+      sum += v; cnt++
+      if (cnt === period) { prev = sum / period; out[i] = prev }
+    } else {
+      prev = v * k + prev * (1 - k)
+      out[i] = prev
+    }
   }
   return out
 }
@@ -50,6 +59,7 @@ export function vwap(bars: Bar[]): Series {
   const out: Series = []
   let pv = 0, vol = 0, day = -1
   for (const b of bars) {
+    if (![b.t, b.h, b.l, b.c, b.v].every(ok)) { out.push(null); continue }
     const d = Math.floor(b.t / 86400)
     if (d !== day) { day = d; pv = 0; vol = 0 }
     const tp = (b.h + b.l + b.c) / 3
@@ -72,14 +82,18 @@ export function trueRange(bars: Bar[]): number[] {
 export function atr(bars: Bar[], period = 14): Series {
   const tr = trueRange(bars)
   const out: Series = new Array(bars.length).fill(null)
-  if (bars.length < period) return out
-  let prev = 0
-  for (let i = 0; i < period; i++) prev += tr[i]
-  prev /= period
-  out[period - 1] = prev
-  for (let i = period; i < bars.length; i++) {
-    prev = (prev * (period - 1) + tr[i]) / period
-    out[i] = prev
+  if (!(period >= 1) || bars.length < period) return out
+  let prev: number | null = null
+  let sum = 0, cnt = 0
+  for (let i = 0; i < bars.length; i++) {
+    if (!ok(tr[i])) continue
+    if (prev == null) {
+      sum += tr[i]; cnt++
+      if (cnt === period) { prev = sum / period; out[i] = prev }
+    } else {
+      prev = (prev * (period - 1) + tr[i]) / period
+      out[i] = prev
+    }
   }
   return out
 }
@@ -112,19 +126,25 @@ export function supertrend(bars: Bar[], period = 10, mult = 3) {
 /** Wilder RSI. */
 export function rsi(values: number[], period = 14): Series {
   const out: Series = new Array(values.length).fill(null)
-  if (values.length <= period) return out
-  let g = 0, l = 0
-  for (let i = 1; i <= period; i++) {
-    const ch = values[i] - values[i - 1]
-    if (ch >= 0) g += ch; else l -= ch
-  }
-  g /= period; l /= period
-  out[period] = l === 0 ? 100 : 100 - 100 / (1 + g / l)
-  for (let i = period + 1; i < values.length; i++) {
-    const ch = values[i] - values[i - 1]
-    g = (g * (period - 1) + Math.max(ch, 0)) / period
-    l = (l * (period - 1) + Math.max(-ch, 0)) / period
-    out[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l)
+  if (!(period >= 1) || values.length <= period) return out
+  const val = (g: number, l: number) => (l === 0 ? (g === 0 ? 50 : 100) : 100 - 100 / (1 + g / l))
+  let g = 0, l = 0, n = 0, seeded = false
+  let last: number | null = null
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i]
+    if (!ok(v)) continue // skip gaps; change is measured against the last finite value
+    if (last != null) {
+      const ch = v - last
+      if (!seeded) {
+        if (ch >= 0) g += ch; else l -= ch
+        if (++n === period) { g /= period; l /= period; seeded = true; out[i] = val(g, l) }
+      } else {
+        g = (g * (period - 1) + Math.max(ch, 0)) / period
+        l = (l * (period - 1) + Math.max(-ch, 0)) / period
+        out[i] = val(g, l)
+      }
+    }
+    last = v
   }
   return out
 }
