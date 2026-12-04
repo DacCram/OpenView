@@ -1,22 +1,23 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, type Alert, type AlertEvent, type AlertType, type Quote } from '../../lib/api'
+import { api, type Alert, type AlertEvent, type AlertType } from '../../lib/api'
 import { useApp } from '../../lib/AppContext'
+import { useSymbolQuote } from '../../lib/dossierData'
 import { useApi, useTicker } from '../../lib/hooks'
 import { fmtPrice, symLabel, timeAgo } from '../../lib/format'
-import { Badge, Skeleton } from '../ui'
-import { IconBell, IconTrash } from '../icons'
-import { Empty, PanelHeader, usePanelSymbol } from './shared'
+import { Skeleton } from '../ui'
+import { IconTrash } from '../icons'
+import { Empty, Eyebrow, inputCls, PanelHeader, usePanelSymbol } from './shared'
 
-const LABEL: Record<AlertType, string> = { price_above: 'Above', price_below: 'Below', pct_move: '% move', rsi_overbought: 'RSI OB', rsi_oversold: 'RSI OS' }
+const LABEL: Record<AlertType, string> = { price_above: 'Above', price_below: 'Below', pct_move: '% move', rsi_overbought: 'RSI overbought', rsi_oversold: 'RSI oversold' }
 
 export function AlertsPanel() {
   const { routeSymbol, symbol } = usePanelSymbol()
   const { quotes, pushToast } = useApp()
   const al = useApi<{ alerts: Alert[] }>('/api/alerts', 30000)
   const ev = useApi<{ events: AlertEvent[] }>('/api/alerts/events?since=0', 30000)
-  const qr = useApi<Quote>(`/api/quote/${encodeURIComponent(symbol)}`, 20000)
-  const price = quotes[symbol]?.price ?? (qr.data && qr.data.symbol.toUpperCase() === symbol ? qr.data.price : null)
+  const qr = useSymbolQuote(symbol).data
+  const price = quotes[symbol]?.price ?? (qr && qr.symbol.toUpperCase() === symbol ? qr.price : null)
   const [custom, setCustom] = useState('')
   useTicker(30000)
 
@@ -33,50 +34,47 @@ export function AlertsPanel() {
   }
   const cv = parseFloat(custom)
   const target = isFinite(cv) ? cv : price
+  const btn = 'h-8 rounded-ctl border border-line text-[12.5px] text-ink hover:border-line-strong hover:bg-hover/[.05] transition-colors'
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <PanelHeader title="Alerts" sub={routeSymbol ?? 'All'} right={<Link to="/a" className="text-[11px] text-white/45 hover:text-accent">Manage</Link>} />
-      <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-3.5">
-        <div className="rounded-[14px] bg-white/[.04] border border-white/[.06] p-2.5">
-          <div className="flex items-center justify-between mb-2"><span className="label">New alert · {symLabel(symbol)}</span><span className="num text-[12px] text-white/70">{price != null ? fmtPrice(price) : '…'}</span></div>
-          <input className="input w-full num mb-2" placeholder={price != null ? `Custom price (default ${fmtPrice(price)})` : 'Price'} value={custom} onChange={(e) => setCustom(e.target.value)} inputMode="decimal" />
-          <div className="grid grid-cols-2 gap-1.5">
-            <button className="btn lift !text-gain" onClick={() => create('price_above', target)}>▲ Above {target != null ? fmtPrice(target) : ''}</button>
-            <button className="btn lift !text-loss" onClick={() => create('price_below', target)}>▼ Below {target != null ? fmtPrice(target) : ''}</button>
+      <PanelHeader title="Alerts" sub={routeSymbol ?? 'All'} right={<Link to="/a" className="text-[11.5px] text-ink-3 hover:text-ink transition-colors">Manage</Link>} />
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <section className="px-4 py-4 border-b border-line">
+          <Eyebrow right={<span className="num text-[12px] text-ink-2">{price != null ? fmtPrice(price) : '…'}</span>}>New alert · {symLabel(symbol)}</Eyebrow>
+          <input className={`${inputCls} num mb-2`} placeholder={price != null ? `Price (default ${fmtPrice(price)})` : 'Price'} value={custom} onChange={(e) => setCustom(e.target.value)} inputMode="decimal" aria-label="Alert price" />
+          <div className="grid grid-cols-2 gap-2">
+            <button className={btn} onClick={() => create('price_above', target)}>Above <span className="num">{target != null ? fmtPrice(target) : ''}</span></button>
+            <button className={btn} onClick={() => create('price_below', target)}>Below <span className="num">{target != null ? fmtPrice(target) : ''}</span></button>
           </div>
-        </div>
+        </section>
 
-        <div>
-          <div className="label mb-1.5">{routeSymbol ? `Active on ${routeSymbol}` : 'Active alerts'} ({alerts.length})</div>
-          {al.loading && !al.data && <Skeleton className="h-12" />}
+        <section className="pt-4">
+          <div className="px-4"><Eyebrow>{routeSymbol ? `Active on ${routeSymbol}` : 'Active alerts'} ({alerts.length})</Eyebrow></div>
+          {al.loading && !al.data && <div className="px-4"><Skeleton className="h-10" /></div>}
           {!al.loading && alerts.length === 0 && <Empty>No alerts{routeSymbol ? ` for ${routeSymbol}` : ''} yet.</Empty>}
-          <div className="flex flex-col gap-1">
-            {alerts.map((a) => (
-              <div key={a.id} className={`flex items-center gap-2 rounded-full pl-3 pr-1.5 h-9 bg-white/[.04] row-hover ${a.active ? '' : 'opacity-55'}`}>
-                {!routeSymbol && <Link to={`/c/${encodeURIComponent(a.symbol)}`} className="text-[12px] font-semibold hover:text-accent">{symLabel(a.symbol)}</Link>}
-                <span className="text-[12px] text-white/65">{LABEL[a.type]}</span>
-                <span className="num text-[12px] flex-1 truncate">{a.threshold != null ? (a.type === 'pct_move' ? a.threshold + '%' : fmtPrice(a.threshold)) : 'default'}</span>
-                <button className={`text-[10.5px] rounded-full px-2 py-0.5 border ${a.active ? 'text-accent border-accent/40 bg-accent/10' : 'text-white/50 border-white/15'}`}
-                  onClick={() => run(() => api(`/api/alerts/${a.id}`, { method: 'PATCH', json: { active: !a.active } }))}>{a.active ? 'On' : 'Off'}</button>
-                <button className="w-6 h-6 rounded-full flex items-center justify-center text-white/40 hover:text-loss hover:bg-loss/10" aria-label="Delete alert" onClick={() => run(() => api(`/api/alerts/${a.id}`, { method: 'DELETE' }), 'Alert deleted')}><IconTrash size={13} /></button>
-              </div>
-            ))}
-          </div>
-        </div>
+          {alerts.map((a) => (
+            <div key={a.id} className={`group flex items-center gap-2.5 pl-4 pr-2 h-10 border-t border-line transition-colors hover:bg-hover/[.05] ${a.active ? '' : 'opacity-55'}`}>
+              {!routeSymbol && <Link to={`/c/${encodeURIComponent(a.symbol)}`} className="text-[12.5px] font-semibold text-ink hover:text-accent">{symLabel(a.symbol)}</Link>}
+              <span className="text-[12px] text-ink-3">{LABEL[a.type]}</span>
+              <span className="num text-[12.5px] text-ink flex-1 truncate">{a.threshold != null ? (a.type === 'pct_move' ? a.threshold + '%' : fmtPrice(a.threshold)) : 'default'}</span>
+              <button className={`text-[11px] px-1.5 h-5 rounded border transition-colors ${a.active ? 'text-ink border-line-strong' : 'text-ink-3 border-line'}`} aria-pressed={a.active}
+                onClick={() => run(() => api(`/api/alerts/${a.id}`, { method: 'PATCH', json: { active: !a.active } }))}>{a.active ? 'On' : 'Off'}</button>
+              <button className="w-7 h-7 rounded-md flex items-center justify-center text-ink-3 hover:text-loss hover:bg-loss/10 transition-colors" aria-label="Delete alert" onClick={() => run(() => api(`/api/alerts/${a.id}`, { method: 'DELETE' }), 'Alert deleted')}><IconTrash size={13} /></button>
+            </div>
+          ))}
+        </section>
 
-        <div>
-          <div className="label mb-1.5">Recent events</div>
-          {events.length === 0 && <div className="text-[12px] text-white/35 px-1">Nothing has triggered{routeSymbol ? ` on ${routeSymbol}` : ''} yet.</div>}
-          <div className="flex flex-col">
-            {events.map((e) => (
-              <div key={e.id} className="flex gap-2 py-1.5 px-1 border-b border-white/[.05] last:border-0">
-                <IconBell size={13} className="mt-0.5 text-amber-300 shrink-0" />
-                <div className="min-w-0 flex-1"><div className="text-[12px] text-white/80 leading-snug">{e.message}</div><div className="num text-[10.5px] text-white/40">{!routeSymbol && <Badge className="mr-1">{symLabel(e.symbol)}</Badge>}{fmtPrice(e.price)} · {timeAgo(e.ts)}</div></div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <section className="pt-5 pb-4">
+          <div className="px-4"><Eyebrow>Recent events</Eyebrow></div>
+          {events.length === 0 && <div className="px-4 text-[12px] text-ink-3">Nothing has triggered{routeSymbol ? ` on ${routeSymbol}` : ''} yet.</div>}
+          {events.map((e) => (
+            <div key={e.id} className="px-4 py-2.5 border-t border-line">
+              <div className="text-[12.5px] text-ink leading-snug">{e.message}</div>
+              <div className="num text-[11px] text-ink-3 mt-0.5">{!routeSymbol && <span className="text-ink-2 mr-1.5">{symLabel(e.symbol)}</span>}{fmtPrice(e.price)} · {timeAgo(e.ts)}</div>
+            </div>
+          ))}
+        </section>
       </div>
     </div>
   )

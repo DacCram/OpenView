@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import '../styles/chart.css'
 import { api, type Alert } from '../lib/api'
-import { profilePath, type Profile } from '../lib/apiV2'
 import { LAST_SYMBOL_KEY, useApp } from '../lib/AppContext'
 import { chartStore } from '../lib/chartStore'
 import { useChartPrefs } from '../lib/chartPrefs'
@@ -59,8 +58,6 @@ function Workspace({ symbol }: { symbol: string }) {
   useEffect(() => onLiveStatus(setLive), [])
 
   const lq = useLiveQuote(symbol)
-  const profile = useApi<Profile>(profilePath(symbol))
-  const logo = profile.data && profile.data.symbol?.toUpperCase() === symbol ? profile.data.logo : null
   const alerts = useApi<{ alerts: Alert[] }>('/api/alerts')
   const symAlerts = useMemo(
     () => (alerts.data?.alerts ?? []).filter((a) => a.symbol === symbol && a.active && (a.type === 'price_above' || a.type === 'price_below') && a.threshold != null),
@@ -148,7 +145,7 @@ function Workspace({ symbol }: { symbol: string }) {
   }, [])
 
   const toolbarProps = {
-    symbol, logo, live: lq, prefs, patchPrefs: patch,
+    symbol, name: lq.quote?.name, live: lq, prefs, patchPrefs: patch,
     interval: prefs.interval, onInterval, ctype: prefs.ctype, onCtype: (c: typeof prefs.ctype) => patch({ ctype: c }),
     indicators: inds, onIndicators: setInds,
     compare: compareList, onAddCompare: addCompare, onRemoveCompare: removeCompare, forcedPercent,
@@ -160,7 +157,7 @@ function Workspace({ symbol }: { symbol: string }) {
       <TopToolbar {...toolbarProps} />
 
       <div className="flex-1 min-h-0 flex relative">
-        {!mobile && <div className="cv-panel cv-br shrink-0 min-h-0 overflow-y-auto overflow-x-hidden cv-noscroll" style={{ width: 46 }}><DrawingToolbar api={drawings} /></div>}
+        {!mobile && <div className="cv-panel shrink-0 min-h-0 overflow-y-auto overflow-x-hidden cv-noscroll" style={{ width: 46 }}><DrawingToolbar api={drawings} /></div>}
 
         <div className="flex-1 min-w-0 min-h-0 flex relative">
           <ChartPane
@@ -170,13 +167,13 @@ function Workspace({ symbol }: { symbol: string }) {
             alerts={symAlerts} sync={split && prefs.crosshairSync ? bus : null} active={split && activePane === 1}
             live={live} onMain={onMain1} onAutoScale={setAutoScale} onActivate={() => setActivePane(1)}
             header={split ? (
-              <PaneHeader symbol={symbol} logo={logo} interval={prefs.interval} onInterval={onInterval} onSpotlight={openSpotlight} label="Main" />
+              <PaneHeader symbol={symbol} name={lq.quote?.name} interval={prefs.interval} onInterval={onInterval} onSpotlight={openSpotlight} label="Main" />
             ) : undefined}
             key={symbol}
           />
           {split && (
             <>
-              <div style={{ width: 1, background: 'rgba(255,255,255,.08)' }} />
+              <div className="cv-split-rule" />
               <SecondPane
                 symbol={prefs.pane2.symbol} interval={prefs.pane2.interval}
                 onSymbol={(s) => patch({ pane2: { ...prefs.pane2, symbol: s } })}
@@ -188,12 +185,12 @@ function Workspace({ symbol }: { symbol: string }) {
           )}
           {mobile && (
             <>
-              <button className="cv-tbtn" data-active={dtOpen} aria-label="Drawing tools" onClick={() => setDtOpen((v) => !v)}
-                style={{ position: 'absolute', left: 8, bottom: 8, zIndex: 20, width: 38, height: 38, borderRadius: 9999, background: '#111827', border: '1px solid rgba(255,255,255,.14)', boxShadow: '0 6px 20px rgba(0,0,0,.5)' }}>
+              <button className="cv-tbtn cv-fab" data-active={dtOpen} aria-label="Drawing tools" onClick={() => setDtOpen((v) => !v)}
+                style={{ position: 'absolute', left: 8, bottom: 34, zIndex: 20, width: 36, height: 36, borderRadius: 9999 }}>
                 <IcPencil />
               </button>
               {dtOpen && (
-                <div className="cv-panel cv-noscroll" style={{ position: 'absolute', left: 8, top: 8, bottom: 56, width: 46, zIndex: 20, borderRadius: 14, border: '1px solid rgba(255,255,255,.1)', overflowY: 'auto', boxShadow: '0 10px 30px rgba(0,0,0,.55)' }}>
+                <div className="cv-fab cv-noscroll" style={{ position: 'absolute', left: 8, top: 8, bottom: 56, width: 46, zIndex: 20, borderRadius: 10, overflowY: 'auto', overflowX: 'hidden' }}>
                   <DrawingToolbar api={drawings} />
                 </div>
               )}
@@ -218,14 +215,12 @@ function SecondPane({ symbol, interval, onSymbol, onInterval, prefs, indicators,
   bus: ReturnType<typeof createSyncBus> | null; active: boolean; onActivate: () => void
 }) {
   const lq = useLiveQuote(symbol)
-  const profile = useApi<Profile>(profilePath(symbol))
-  const logo = profile.data && profile.data.symbol?.toUpperCase() === symbol ? profile.data.logo : null
   return (
     <ChartPane
       key={symbol} paneId="p2" symbol={symbol} name={lq.quote?.name} interval={interval} ctype={prefs.ctype}
       indicators={indicators} scale={prefs.scale === 'percent' ? 'normal' : prefs.scale} grid={prefs.grid} watermark={prefs.watermark} tz={prefs.tz}
       range={null} rangeNonce={0} sync={bus} active={active} live={live} onActivate={onActivate}
-      header={<PaneHeader symbol={symbol} logo={logo} interval={interval} onInterval={onInterval} onSymbol={onSymbol} label="Pane 2" />}
+      header={<PaneHeader symbol={symbol} name={lq.quote?.name} interval={interval} onInterval={onInterval} onSymbol={onSymbol} label="Pane 2" />}
     />
   )
 }

@@ -8,8 +8,8 @@ export function classifySpread(bps: number | null | undefined): SpreadStatus | n
   return bps < 0 ? 'Inverted' : bps < 25 ? 'Flat' : 'Normal'
 }
 
-export const spreadColor = (s: SpreadStatus | null): string =>
-  s === 'Normal' ? '#00E676' : s === 'Flat' ? '#FFB020' : s === 'Inverted' ? '#FF4D5E' : 'rgba(255,255,255,.45)'
+/** Spread status is conveyed by text (green/red are reserved for price performance); only 'Inverted' gets the amber warning tone. */
+export const spreadColor = (s: SpreadStatus | null): string => (s === 'Inverted' ? 'rgb(var(--amber))' : s === 'Flat' ? 'rgb(var(--ink-2))' : 'rgb(var(--ink-3))')
 
 /** Difference in basis points between two percent yields, rounded to 0.1 bp. */
 export function bpsDiff(a: number | null | undefined, b: number | null | undefined): number | null {
@@ -25,7 +25,8 @@ export function fmtBps(v: number | null | undefined, unit = false): string {
 
 export const fmtYield = (v: number | null | undefined): string => (v == null || !isFinite(v) ? '—' : `${v.toFixed(2)}%`)
 
-export const bpsClass = (v: number | null | undefined): string => (v == null || v === 0 ? 'text-white/55' : v > 0 ? 'text-gain' : 'text-loss')
+/** Yield/spread changes are market moves (rate up/down): neutral ink for flat, gain/loss colour for the sign like any price delta. */
+export const bpsClass = (v: number | null | undefined): string => (v == null || v === 0 ? 'text-ink-3' : v > 0 ? 'text-gain' : 'text-loss')
 
 export type CurveRef = 'm1Ago' | 'y1Ago'
 export const REF_LABEL: Record<CurveRef, string> = { m1Ago: '1M ago', y1Ago: '1Y ago' }

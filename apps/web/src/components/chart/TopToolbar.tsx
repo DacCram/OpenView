@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { TickerLogo } from '../TickerLogo'
 import type { LiveQuote } from '../../lib/chart/useLiveQuote'
 import { CHART_TYPES, EXTRA_INTERVALS, FAV_INTERVALS, intervalDef, type ChartInterval, type ChartType } from '../../lib/chart/intervals'
 import type { ChartPrefs } from '../../lib/chartPrefs'
@@ -9,29 +10,12 @@ import { CHART_TYPE_ICON, IcBell, IcCamera, IcChevron, IcCompare, IcGear, IcIndi
 import { Popover } from './Popover'
 import { AlertPanel, ComparePanel, IndicatorsPanel, SettingsPanel } from './ToolbarPopovers'
 import { Tip } from './Tip'
+import { useSlideUnderline } from './SlideUnderline'
 
 export type PopId = 'type' | 'extras' | 'indicators' | 'compare' | 'alert' | 'settings'
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 export const MOD = isMac ? '⌘' : 'Ctrl'
-
-function Monogram({ symbol, size = 24 }: { symbol: string; size?: number }) {
-  let h = 0
-  for (const ch of symbol) h = (h * 31 + ch.charCodeAt(0)) % 360
-  const txt = symbol.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?'
-  return (
-    <span className="rounded-full inline-flex items-center justify-center font-bold shrink-0 text-white/90"
-      style={{ width: size, height: size, fontSize: size * 0.4, background: `linear-gradient(135deg, hsl(${h} 65% 42%), hsl(${(h + 50) % 360} 65% 28%))`, border: '1px solid rgba(255,255,255,.16)' }}>
-      {txt}
-    </span>
-  )
-}
-
-export function TickerLogo({ symbol, logo, size = 24 }: { symbol: string; logo?: string | null; size?: number }) {
-  const [bad, setBad] = useState<string | null>(null)
-  if (!logo || bad === logo) return <Monogram symbol={symbol} size={size} />
-  return <img src={logo} alt="" width={size} height={size} className="rounded-full shrink-0 object-cover bg-white" style={{ width: size, height: size }} onError={() => setBad(logo)} />
-}
 
 interface BtnProps {
   label: string; kbd?: string; active?: boolean; disabled?: boolean; badge?: number
@@ -48,34 +32,17 @@ function TBtn({ label, kbd, active, disabled, badge, onClick, children, btnRef, 
   )
 }
 
-/** Segmented interval control with an animated sliding highlight (measured, transform-based). */
+/** Interval selector: text tabs with one sliding 2px underline. */
 function IntervalBar({ interval, onPick, open, setOpen, extraRef }: { interval: ChartInterval; onPick: (i: ChartInterval) => void; open: PopId | null; setOpen: (p: PopId | null) => void; extraRef: RefObject<HTMLButtonElement | null> }) {
-  const wrap = useRef<HTMLDivElement>(null)
-  const [ind, setInd] = useState<{ x: number; w: number } | null>(null)
   const isExtra = EXTRA_INTERVALS.includes(interval)
-  const measure = () => {
-    const w = wrap.current
-    if (!w) return
-    const el = w.querySelector<HTMLElement>('[data-active="true"]')
-    setInd(el ? { x: el.offsetLeft, w: el.offsetWidth } : null)
-  }
-  useLayoutEffect(() => {
-    measure()
-    const w = wrap.current
-    if (!w || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(measure)
-    ro.observe(w)
-    if (document.fonts?.ready) void document.fonts.ready.then(measure)
-    return () => ro.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [interval])
+  const { wrap, style } = useSlideUnderline(interval)
   return (
     <div className="cv-seg" ref={wrap} role="group" aria-label="Interval">
-      <span className="cv-seg-ind" style={{ width: ind?.w ?? 0, transform: `translateX(${ind?.x ?? 0}px)`, opacity: ind ? 1 : 0 }} />
+      <span className="cv-seg-ind" style={style} />
       {FAV_INTERVALS.map((id) => (
         <button key={id} className="cv-seg-btn" data-active={interval === id} onClick={() => onPick(id)} aria-pressed={interval === id}>{intervalDef(id).label}</button>
       ))}
-      <button ref={extraRef} className="cv-seg-btn inline-flex items-center gap-1" data-active={isExtra} aria-haspopup="listbox" aria-expanded={open === 'extras'} aria-label="More intervals" onClick={() => setOpen(open === 'extras' ? null : 'extras')}>
+      <button ref={extraRef} className="cv-seg-btn" data-active={isExtra} aria-haspopup="listbox" aria-expanded={open === 'extras'} aria-label="More intervals" onClick={() => setOpen(open === 'extras' ? null : 'extras')}>
         {isExtra ? intervalDef(interval).label : null}<IcChevron />
       </button>
     </div>
@@ -84,7 +51,7 @@ function IntervalBar({ interval, onPick, open, setOpen, extraRef }: { interval: 
 
 export interface TopToolbarProps {
   symbol: string
-  logo?: string | null
+  name?: string | null
   live: LiveQuote
   prefs: ChartPrefs
   patchPrefs: (p: Partial<ChartPrefs>) => void
@@ -131,18 +98,18 @@ export function TopToolbar(p: TopToolbarProps) {
   const chgCls = dirClass(live.changePct)
 
   return (
-    <div ref={root} className="cv-panel cv-bb cv-noscroll flex items-center gap-1.5 px-2 overflow-x-auto overflow-y-hidden shrink-0" style={{ height: 44 }} role="toolbar" aria-label="Chart toolbar">
+    <div ref={root} className="cv-panel cv-bb cv-noscroll flex items-center gap-1 px-2 overflow-x-auto overflow-y-hidden shrink-0" style={{ height: 44 }} role="toolbar" aria-label="Chart toolbar">
       {/* ticker pill */}
       <Tip label="Search symbol" kbd={`${MOD} K`}>
-        <button className="cv-tbtn !h-8 !pl-1 !pr-3 !rounded-full gap-2" style={{ background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.09)' }} onClick={p.onSpotlight} aria-label={`Change symbol, current ${p.symbol}`}>
-          <TickerLogo symbol={p.symbol} logo={p.logo} size={24} />
-          <span className="cv-num font-bold tracking-tight text-white text-[13.5px]">{p.symbol.replace(/^\^/, '')}</span>
+        <button className="cv-tbtn cv-ticker" onClick={p.onSpotlight} aria-label={`Change symbol, current ${p.symbol}`}>
+          <TickerLogo symbol={p.symbol} name={p.name ?? undefined} size={22} />
+          <span className="cv-num font-semibold tracking-tight cv-ink text-[13px]">{p.symbol.replace(/^\^/, '')}</span>
         </button>
       </Tip>
-      {/* live price + change */}
-      <span key={live.flashKey} className={`cv-num inline-flex gap-2 h-8 items-center px-2.5 rounded-full shrink-0 ${live.flash === 'up' ? 'cv-flash-up' : live.flash === 'down' ? 'cv-flash-down' : ''}`} style={{ border: '1px solid rgba(255,255,255,.07)' }} aria-live="off">
-        <span className="text-[14px] font-semibold text-white">{fmtPrice(live.price)}</span>
-        <span className={`text-[12px] font-semibold ${chgCls}`}>{w >= 1100 && <>{fmtSigned(live.change)} </>}{fmtPct(live.changePct)}</span>
+      {/* live price + change (semantic colour: price data only) */}
+      <span key={live.flashKey} className={`cv-num inline-flex gap-2 h-7 items-center px-1.5 rounded shrink-0 ${live.flash === 'up' ? 'cv-flash-up' : live.flash === 'down' ? 'cv-flash-down' : ''}`} aria-live="off">
+        <span className="text-[14px] font-semibold cv-ink">{fmtPrice(live.price)}</span>
+        <span className={`text-[12px] font-medium ${chgCls}`}>{w >= 1100 && <>{fmtSigned(live.change)} </>}{fmtPct(live.changePct)}</span>
       </span>
 
       <span className="cv-sep" />
@@ -151,7 +118,7 @@ export function TopToolbar(p: TopToolbarProps) {
         <div className="p-1.5 flex flex-col">
           {EXTRA_INTERVALS.map((id) => (
             <button key={id} className="cv-pop-item cv-num" data-active={p.interval === id} onClick={() => { p.onInterval(id); close() }}>
-              {intervalDef(id).label}{intervalDef(id).resample && <span className="ml-auto text-[10.5px] text-white/35">resampled</span>}
+              {intervalDef(id).label}{intervalDef(id).resample && <span className="ml-auto text-[10.5px] cv-ink3">resampled</span>}
             </button>
           ))}
         </div>

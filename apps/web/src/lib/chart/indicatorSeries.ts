@@ -1,7 +1,10 @@
 import { HistogramSeries, LineSeries, LineStyle, type IChartApi, type ISeriesApi, type SeriesType, type UTCTimestamp } from 'lightweight-charts'
 import type { Candle } from '../api'
+import type { ChartPalette } from '../theme'
+import { guideColors, histColor, indicatorColor, signalColor, trendColor, volumeColor } from './chartTheme'
 import { atr, bollinger, ema, INDICATOR_LABEL, macd, rsi, sma, supertrend, vwap, type IndicatorInstance, type Series } from '../indicators'
 
+/** @deprecated stock v2 constants; charts take colours from the theme palette. Kept for external imports. */
 export const GAIN = '#00E676'
 export const LOSS = '#FF4D5E'
 
@@ -12,6 +15,8 @@ export interface IndicatorHandle {
   legend: LegendItem[]
   /** (Re)compute from bars and push into the existing series (no re-creation). */
   setData: (bars: Candle[]) => void
+  /** Re-apply colours for a new palette / user colour WITHOUT re-creating series (also refreshes per-bar coloured data). */
+  recolor: (ind: IndicatorInstance, p: ChartPalette) => void
 }
 
 const toLine = (times: number[], s: Series) =>
@@ -24,9 +29,12 @@ const oscMargins = { top: 0.1, bottom: 0.1 }
 export const VOLUME_SCALE_ID = 'ov-volume'
 export const VOLUME_MARGINS = { top: 0.8, bottom: 0 }
 
-/** Stable string describing everything that requires re-creating series (excludes data). */
+/** Stable string describing everything that requires re-creating series (excludes data and colours: those are re-applied live). */
 export const indicatorsKey = (inds: IndicatorInstance[]): string =>
-  inds.filter((i) => i.visible).map((i) => `${i.id}:${i.kind}:${i.period}:${i.period2 ?? ''}:${i.color}`).join('|')
+  inds.filter((i) => i.visible).map((i) => `${i.id}:${i.kind}:${i.period}:${i.period2 ?? ''}`).join('|')
+
+/** Changes whenever a visible indicator's stored colour changes (drives `recolor`, never re-creation). */
+export const indicatorColorsKey = (inds: IndicatorInstance[]): string => inds.filter((i) => i.visible).map((i) => `${i.id}:${i.color}`).join('|')
 
 export const indicatorLabel = (ind: IndicatorInstance): string =>
   `${INDICATOR_LABEL[ind.kind]}${ind.kind === 'vwap' ? '' : ' ' + ind.period}`
@@ -34,27 +42,37 @@ export const indicatorLabel = (ind: IndicatorInstance): string =>
 /**
  * Create the series for one indicator. Overlays (sma/ema/bb/vwap/supertrend/volume) live in the main pane;
  * oscillators (rsi/macd/atr) get their own pane. Volume is an overlay histogram with its own scale.
+ * Colours come from the palette (`indicatorColor`); `recolor` re-applies them live on theme/colour change.
  */
-export function createIndicator(chart: IChartApi, ind: IndicatorInstance): IndicatorHandle {
+export function createIndicator(chart: IChartApi, ind: IndicatorInstance, p: ChartPalette): IndicatorHandle {
   const name = indicatorLabel(ind)
   const series: ISeriesApi<SeriesType>[] = []
   const legend: LegendItem[] = []
   const reg = <T extends ISeriesApi<SeriesType>>(s: T): T => { series.push(s); return s }
-  const leg = (label: string, color: string, s: ISeriesApi<SeriesType>) => legend.push({ label, color, series: s })
+  const leg = (label: string, color: string, s: ISeriesApi<SeriesType>, compact?: boolean) => legend.push({ label, color, series: s, compact })
   let setData: (bars: Candle[]) => void = () => undefined
+  /** colours the series for (user colour, palette). Called once at creation and on every recolor. */
+  let paint: (col: string, p: ChartPalette) => void = () => undefined
+  /** true when setData bakes colours into the data points (needs a refill after recolor) */
+  let dataColoured = false
+  let lastBars: Candle[] = []
+  const col0 = indicatorColor(ind.kind, ind.color, p)
+  const opt = (s: ISeriesApi<SeriesType>, o: Record<string, unknown>) => { try { s.applyOptions(o as never) } catch { /* removed */ } }
 
   switch (ind.kind) {
     case 'sma': case 'ema': {
-      const s = reg(chart.addSeries(LineSeries, lineOpts(ind.color)))
-      leg(name, ind.color, s)
+      const s = reg(chart.addSeries(LineSeries, lineOpts(col0)))
+      leg(name, col0, s)
+      paint = (c) => { opt(s, { color: c }); legend[0].color = c }
       setData = (b) => s.setData(toLine(b.map((x) => x.t), (ind.kind === 'sma' ? sma : ema)(b.map((x) => x.c), ind.period)))
       break
     }
     case 'bb': {
-      const u = reg(chart.addSeries(LineSeries, lineOpts(ind.color, 1)))
-      const l = reg(chart.addSeries(LineSeries, lineOpts(ind.color, 1)))
-      const m = reg(chart.addSeries(LineSeries, { ...lineOpts(ind.color, 1), lineStyle: LineStyle.Dashed }))
-      leg(`${name} upper`, ind.color, u); leg(`${name} lower`, ind.color, l)
+      const u = reg(chart.addSeries(LineSeries, lineOpts(col0, 1)))
+      const l = reg(chart.addSeries(LineSeries, lineOpts(col0, 1)))
+      const m = reg(chart.addSeries(LineSeries, { ...lineOpts(col0, 1), lineStyle: LineStyle.Dashed }))
+      leg(`${name} upper`, col0, u); leg(`${name} lower`, col0, l)
+      paint = (c) => { for (const s of [u, l, m]) opt(s, { color: c }); for (const it of legend) it.color = c }
       setData = (b) => {
         const t = b.map((x) => x.t)
         const r = bollinger(b.map((x) => x.c), ind.period, ind.period2 ?? 2)
@@ -63,38 +81,51 @@ export function createIndicator(chart: IChartApi, ind: IndicatorInstance): Indic
       break
     }
     case 'vwap': {
-      const s = reg(chart.addSeries(LineSeries, lineOpts(ind.color)))
-      leg('VWAP', ind.color, s)
+      const s = reg(chart.addSeries(LineSeries, lineOpts(col0)))
+      leg('VWAP', col0, s)
+      paint = (c) => { opt(s, { color: c }); legend[0].color = c }
       setData = (b) => s.setData(toLine(b.map((x) => x.t), vwap(b)))
       break
     }
     case 'supertrend': {
-      const s = reg(chart.addSeries(LineSeries, lineOpts(ind.color)))
-      leg(`Supertrend ${ind.period}`, ind.color, s)
+      const s = reg(chart.addSeries(LineSeries, lineOpts(col0)))
+      leg(`Supertrend ${ind.period}`, col0, s)
+      dataColoured = true
+      let pal = p
+      paint = (c, pp) => { pal = pp; opt(s, { color: c }); legend[0].color = c }
       setData = (b) => {
         const st = supertrend(b, ind.period, ind.period2 ?? 3)
-        s.setData(b.map((x, i) => (st.line[i] == null ? { time: x.t as UTCTimestamp } : { time: x.t as UTCTimestamp, value: st.line[i] as number, color: st.dir[i] === 1 ? GAIN : LOSS })))
+        s.setData(b.map((x, i) => (st.line[i] == null ? { time: x.t as UTCTimestamp } : { time: x.t as UTCTimestamp, value: st.line[i] as number, color: trendColor(pal, st.dir[i] === 1) })))
       }
       break
     }
     case 'volume': {
       const h = reg(chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: VOLUME_SCALE_ID, priceLineVisible: false, lastValueVisible: false }))
       h.priceScale().applyOptions({ scaleMargins: VOLUME_MARGINS, visible: false })
-      const ma = reg(chart.addSeries(LineSeries, { ...lineOpts(ind.color, 1), priceScaleId: VOLUME_SCALE_ID }))
-      legend.push({ label: `Vol ${ind.period}`, color: ind.color, series: ma, compact: true })
+      const ma = reg(chart.addSeries(LineSeries, { ...lineOpts(col0, 1), priceScaleId: VOLUME_SCALE_ID }))
+      leg(`Vol ${ind.period}`, col0, ma, true)
+      dataColoured = true
+      let pal = p
+      paint = (c, pp) => { pal = pp; opt(ma, { color: c }); legend[0].color = c }
       setData = (b) => {
-        h.setData(b.map((c) => ({ time: c.t as UTCTimestamp, value: c.v, color: c.c >= c.o ? 'rgba(0,230,118,.38)' : 'rgba(255,77,94,.38)' })))
+        h.setData(b.map((c) => ({ time: c.t as UTCTimestamp, value: c.v, color: volumeColor(pal, c.c >= c.o) })))
         ma.setData(toLine(b.map((x) => x.t), sma(b.map((x) => x.v), ind.period)))
       }
       break
     }
     case 'rsi': {
       const pane = chart.addPane()
-      const s = reg(pane.addSeries(LineSeries, { ...lineOpts(ind.color), lastValueVisible: true }))
+      const s = reg(pane.addSeries(LineSeries, { ...lineOpts(col0), lastValueVisible: true }))
       s.priceScale().applyOptions({ scaleMargins: oscMargins })
-      s.createPriceLine({ price: 70, color: 'rgba(255,77,94,.5)', lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false })
-      s.createPriceLine({ price: 30, color: 'rgba(0,230,118,.5)', lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false })
-      leg(name, ind.color, s)
+      const g = guideColors(p)
+      const hi = s.createPriceLine({ price: 70, color: g.over, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false })
+      const lo = s.createPriceLine({ price: 30, color: g.under, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false })
+      leg(name, col0, s)
+      paint = (c, pp) => {
+        opt(s, { color: c }); legend[0].color = c
+        const gg = guideColors(pp)
+        try { hi.applyOptions({ color: gg.over }); lo.applyOptions({ color: gg.under }) } catch { /* removed */ }
+      }
       setData = (b) => s.setData(toLine(b.map((x) => x.t), rsi(b.map((x) => x.c), ind.period)))
       break
     }
@@ -102,27 +133,40 @@ export function createIndicator(chart: IChartApi, ind: IndicatorInstance): Indic
       const pane = chart.addPane()
       const h = reg(pane.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }))
       h.priceScale().applyOptions({ scaleMargins: oscMargins })
-      const l = reg(pane.addSeries(LineSeries, lineOpts(ind.color)))
-      const sg = reg(pane.addSeries(LineSeries, lineOpts('#FFB84D')))
-      leg('MACD', ind.color, l); leg('Signal', '#FFB84D', sg)
+      const l = reg(pane.addSeries(LineSeries, lineOpts(col0)))
+      const sg = reg(pane.addSeries(LineSeries, lineOpts(signalColor(p))))
+      leg('MACD', col0, l); leg('Signal', signalColor(p), sg)
+      dataColoured = true
+      let pal = p
+      paint = (c, pp) => { pal = pp; opt(l, { color: c }); opt(sg, { color: signalColor(pp) }); legend[0].color = c; legend[1].color = signalColor(pp) }
       setData = (b) => {
         const t = b.map((x) => x.t)
         const m = macd(b.map((x) => x.c), ind.period, ind.period2 ?? 26, 9)
-        h.setData(t.map((tt, i) => (m.hist[i] == null ? { time: tt as UTCTimestamp } : { time: tt as UTCTimestamp, value: m.hist[i] as number, color: (m.hist[i] as number) >= 0 ? 'rgba(0,230,118,.6)' : 'rgba(255,77,94,.6)' })))
+        h.setData(t.map((tt, i) => (m.hist[i] == null ? { time: tt as UTCTimestamp } : { time: tt as UTCTimestamp, value: m.hist[i] as number, color: histColor(pal, (m.hist[i] as number) >= 0) })))
         l.setData(toLine(t, m.line)); sg.setData(toLine(t, m.signal))
       }
       break
     }
     case 'atr': {
       const pane = chart.addPane()
-      const s = reg(pane.addSeries(LineSeries, { ...lineOpts(ind.color), lastValueVisible: true }))
+      const s = reg(pane.addSeries(LineSeries, { ...lineOpts(col0), lastValueVisible: true }))
       s.priceScale().applyOptions({ scaleMargins: oscMargins })
-      leg(name, ind.color, s)
+      leg(name, col0, s)
+      paint = (c) => { opt(s, { color: c }); legend[0].color = c }
       setData = (b) => s.setData(toLine(b.map((x) => x.t), atr(b, ind.period)))
       break
     }
   }
-  return { id: ind.id, series, legend, setData }
+  // paint() keeps closure state (palette for per-bar colours) in sync with the creation palette
+  paint(col0, p)
+  return {
+    id: ind.id, series, legend,
+    setData: (bars) => { lastBars = bars; setData(bars) },
+    recolor: (next, pp) => {
+      paint(indicatorColor(next.kind, next.color, pp), pp)
+      if (dataColoured && lastBars.length) { try { setData(lastBars) } catch { /* removed */ } }
+    },
+  }
 }
 
 /** Remove indicator series and any panes left over (pane 0 = main chart is never removed). */

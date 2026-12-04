@@ -47,3 +47,8 @@ export function seriesPoints(values: (number | null)[], x0: number, x1: number, 
   const n = values.length
   return values.map((v, i) => (v == null || !isFinite(v) ? null : { x: n === 1 ? (x0 + x1) / 2 : x0 + (i / (n - 1)) * (x1 - x0), y: scaleY(v) }))
 }
+
+/** CSS-variable colour for SVG/inline styles; vars are rgb triplets (see lib/theme.tsx). `cv('gain', .3)` => rgb(var(--gain) / .3). */
+export function cv(name: 'canvas' | 'panel' | 'pop' | 'ink' | 'ink-2' | 'ink-3' | 'accent' | 'amber' | 'blue' | 'gain' | 'loss', alpha?: number): string {
+  return alpha == null ? `rgb(var(--${name}))` : `rgb(var(--${name}) / ${alpha})`
+}

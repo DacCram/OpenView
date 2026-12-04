@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 from contextlib import asynccontextmanager
 
@@ -10,11 +11,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__, alerts
+from . import __version__, alerts, services
 from .cache import UpstreamError
 from .config import settings
 from .db import get_db
-from .routers import alerts as alerts_router, macro, market, screener, terminal, watchlist
+from .routers import alerts as alerts_router, dossier as dossier_router, events as events_router, macro, market, screener, terminal, watchlist
 from .ws import hub
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -26,7 +27,8 @@ async def lifespan(app: FastAPI):
     get_db()
     tasks: list[asyncio.Task] = []
     if not settings.disable_background:
-        tasks = [asyncio.create_task(alerts.worker(hub)), asyncio.create_task(alerts.screener_worker())]
+        tasks = [asyncio.create_task(alerts.worker(hub)), asyncio.create_task(alerts.screener_worker()),
+                 asyncio.create_task(services.warm_worker())]
     log.info("OpenView API %s started (notifiers=%s, finnhub=%s)", __version__, settings.notifiers, bool(settings.finnhub_api_key))
     yield
     for t in tasks:
@@ -60,8 +62,18 @@ async def unhandled(_: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"error": "internal_error", "detail": f"{type(exc).__name__}: {exc}"}, status_code=500)
 
 
-for r in (market.router, watchlist.router, screener.router, alerts_router.router, macro.router, terminal.router):
+for r in (market.router, watchlist.router, screener.router, alerts_router.router, macro.router, terminal.router,
+          dossier_router.router, events_router.router):
     app.include_router(r, prefix="/api")
+
+# Routers owned by the other v3 backend worker: registered when their modules exist.
+for _name in ("watchlists", "bonds_corp", "logos"):
+    try:
+        _mod = importlib.import_module(f".routers.{_name}", __package__)
+    except ImportError as _e:  # not written yet, or its own dependency is missing: never take the API down
+        log.warning("optional router %s not loaded: %s", _name, _e)
+        continue
+    app.include_router(_mod.router, prefix="/api")
 
 
 @app.websocket("/ws")

@@ -10,7 +10,7 @@ from typing import Any, Iterable
 
 from .config import settings
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 MIGRATIONS: list[str] = [
     """
@@ -33,6 +33,16 @@ MIGRATIONS: list[str] = [
     """
     CREATE TABLE IF NOT EXISTS drawings(symbol TEXT PRIMARY KEY, json TEXT NOT NULL, updatedAt INTEGER NOT NULL);
     """,
+    # v3: multiple named watchlists (symbols = JSON array). The legacy `watchlist` table is kept as a mirror of the first list.
+    """
+    CREATE TABLE IF NOT EXISTS watchlists(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, position INTEGER NOT NULL, symbols TEXT NOT NULL DEFAULT '[]');
+    """,
+]
+
+SEED_LISTS: list[tuple[str, list[str]]] = [
+    ("AI & Semis", ["NVDA", "AMD", "TSM", "AVGO", "ASML", "SMCI", "MU", "ARM"]),
+    ("Macro & Rates", ["TLT", "IEF", "HYG", "LQD", "DX-Y.NYB", "GC=F", "CL=F", "^VIX", "^TNX"]),
 ]
 
 DEFAULT_WATCHLIST = ["NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSM", "TSLA", "AMD", "HOOD", "BTC-USD"]
@@ -62,6 +72,21 @@ class Database:
                 for i, s in enumerate(DEFAULT_WATCHLIST):
                     self._conn.execute("INSERT OR IGNORE INTO watchlist VALUES(?,?)", (s, i))
                 self.set_pref_sync("_watchlist_seeded", True)
+            self._seed_watchlists()
+
+    def _seed_watchlists(self) -> None:
+        """Seed `Core` (= the legacy watchlist, else the default list) + two themed lists exactly once."""
+        if self.get_pref_sync("_watchlists_seeded") or self._conn.execute("SELECT COUNT(*) FROM watchlists").fetchone()[0]:
+            self.set_pref_sync("_watchlists_seeded", True)
+            return
+        core = [r["symbol"] for r in self.query("SELECT symbol FROM watchlist ORDER BY position")] or list(DEFAULT_WATCHLIST)
+        if not self.query("SELECT symbol FROM watchlist LIMIT 1"):  # keep the legacy mirror equal to the first list
+            for i, sym in enumerate(core):
+                self._conn.execute("INSERT OR IGNORE INTO watchlist VALUES(?,?)", (sym, i))
+        lists = [("Core", core)] + SEED_LISTS
+        for i, (name, syms) in enumerate(lists):
+            self._conn.execute("INSERT OR IGNORE INTO watchlists(name,position,symbols) VALUES(?,?,?)", (name, i, json.dumps(syms)))
+        self.set_pref_sync("_watchlists_seeded", True)
 
     # sync primitives
     def execute(self, sql: str, params: Iterable[Any] = ()) -> sqlite3.Cursor:

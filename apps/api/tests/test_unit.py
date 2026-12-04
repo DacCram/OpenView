@@ -71,9 +71,7 @@ async def test_swr_fresh_stale_and_failure():
     v, stale = await swr("k", 100, fetch)
     assert v == {"v": 1} and not stale and calls["n"] == 1
     get_db().execute("UPDATE cache SET fetched_at=fetched_at-1000")
-    v, stale = await swr("k", 100, fetch)
-    assert stale and v == {"v": 1}
-    await asyncio.sleep(0.2)  # background refresh
+    # v3 freshness: an expired entry is refreshed INLINE and is NOT stale when the refresh succeeds
     v, stale = await swr("k", 100, fetch)
     assert v == {"v": 2} and not stale
 

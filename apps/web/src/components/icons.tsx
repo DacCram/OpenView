@@ -2,7 +2,7 @@ import type { ReactNode, SVGProps } from 'react'
 
 type P = SVGProps<SVGSVGElement> & { size?: number }
 const base = (size: number, children: ReactNode, p: SVGProps<SVGSVGElement>) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden {...p}>{children}</svg>
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden {...p}>{children}</svg>
 )
 export const IconDashboard = ({ size = 18, ...p }: P) => base(size, <><rect x="3.5" y="3.5" width="7" height="8" rx="2" /><rect x="13.5" y="3.5" width="7" height="5" rx="2" /><rect x="13.5" y="11.5" width="7" height="9" rx="2" /><rect x="3.5" y="14.5" width="7" height="6" rx="2" /></>, p)
 export const IconChart = ({ size = 18, ...p }: P) => base(size, <><path d="M4 4v16h16" /><path d="M8 15l3.5-4 3 2.5L19 8" /></>, p)
@@ -25,3 +25,8 @@ export const IconChevron = ({ size = 14, ...p }: P) => base(size, <><path d="M9 
 export const IconExternal = ({ size = 12, ...p }: P) => base(size, <><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v4.5a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 014 18.5v-11A1.5 1.5 0 015.5 6H10" /></>, p)
 export const IconSpark = ({ size = 14, ...p }: P) => base(size, <><path d="M3 16l5-6 4 3 4-7 5 5" /></>, p)
 export const IconPanel = ({ size = 18, ...p }: P) => base(size, <><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M14.5 4.5v15" /></>, p)
+export const IconComps = ({ size = 16, ...p }: P) => base(size, <><rect x="3.5" y="4" width="7" height="16" rx="1.5" /><rect x="13.5" y="4" width="7" height="16" rx="1.5" /><path d="M6 15v2.5M17 11v6.5M6 12.5v-1M17 8v-.5" /></>, p)
+export const IconCheck = ({ size = 14, ...p }: P) => base(size, <><path d="M5 12.5l4.5 4.5L19 7.5" /></>, p)
+export const IconPalette = ({ size = 16, ...p }: P) => base(size, <><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5v17" /><path d="M12 3.5a8.5 8.5 0 010 17" fill="currentColor" stroke="none" opacity=".35" /></>, p)
+export const IconGrid = ({ size = 16, ...p }: P) => base(size, <><rect x="4" y="4" width="7" height="7" rx="1" /><rect x="13" y="4" width="7" height="7" rx="1" /><rect x="4" y="13" width="7" height="7" rx="1" /><rect x="13" y="13" width="7" height="7" rx="1" /></>, p)
+export const IconTable = ({ size = 16, ...p }: P) => base(size, <><rect x="3.5" y="4.5" width="17" height="15" rx="1.5" /><path d="M3.5 9.5h17M3.5 14.5h17M10 9.5v10" /></>, p)

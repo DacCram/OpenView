@@ -5,6 +5,7 @@ import asyncio
 import logging
 import math
 import random
+from datetime import datetime, timezone
 from typing import Any, Callable, TypeVar
 
 from ..cache import UpstreamError
@@ -277,3 +278,137 @@ def _profile(symbol: str) -> dict[str, Any]:
 
 async def profile(symbol: str) -> dict[str, Any]:
     return await call(_profile, symbol, retries=2)
+
+
+# ---------------------------------------------------------------- v3 dossier helpers (additive)
+INFO_FIELDS = (
+    "shortName", "longName", "fullExchangeName", "exchange", "sector", "industry", "currency",
+    "currentPrice", "regularMarketPrice", "marketCap", "trailingPE", "forwardPE", "trailingEps",
+    "priceToSalesTrailing12Months", "priceToBook", "enterpriseToEbitda", "pegRatio", "trailingPegRatio", "earningsGrowth",
+    "dividendYield", "dividendRate", "trailingAnnualDividendYield",
+    "profitMargins", "grossMargins", "operatingMargins", "revenueGrowth", "returnOnEquity", "debtToEquity",
+    "beta", "shortPercentOfFloat", "fiftyTwoWeekHigh", "fiftyTwoWeekLow", "averageVolume", "averageDailyVolume3Month",
+    "recommendationMean", "numberOfAnalystOpinions", "targetLowPrice", "targetMeanPrice", "targetMedianPrice", "targetHighPrice",
+    "quoteType",
+)
+_INFO_STR = {"shortName", "longName", "fullExchangeName", "exchange", "sector", "industry", "currency", "quoteType"}
+
+
+def _info(symbol: str) -> dict[str, Any]:
+    import yfinance as yf
+
+    raw = yf.Ticker(symbol).get_info() or {}
+    return {k: (raw.get(k) if k in _INFO_STR else _num(raw.get(k))) for k in INFO_FIELDS}
+
+
+async def info(symbol: str) -> dict[str, Any]:
+    """Selected yfinance `info` fields (numbers are float|None, strings str|None)."""
+    data = await call(_info, symbol, retries=2)
+    if not any(v is not None for v in data.values()):
+        raise UpstreamError(f"no info for {symbol}", 404)
+    return data
+
+
+def _rec_counts(symbol: str) -> dict[str, int] | None:
+    import yfinance as yf
+
+    df = yf.Ticker(symbol).recommendations_summary
+    if df is None or len(df) == 0:
+        return None
+    row = df.iloc[0]
+    try:
+        return {k: int(row[k]) for k in ("strongBuy", "buy", "hold", "sell", "strongSell")}
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+async def recommendation_counts(symbol: str) -> dict[str, int] | None:
+    return await call(_rec_counts, symbol, retries=2)
+
+
+def _news_item(n: dict[str, Any]) -> dict[str, Any] | None:
+    """Map one yfinance news dict (new `content` shape or legacy flat shape) to a DossierNews dict."""
+    from datetime import datetime
+
+    c = n.get("content") if isinstance(n.get("content"), dict) else n
+    title = c.get("title")
+    url = ((c.get("canonicalUrl") or {}).get("url") or (c.get("clickThroughUrl") or {}).get("url") or c.get("link") or c.get("url"))
+    if not title or not url:
+        return None
+    ts = 0
+    pd = c.get("pubDate") or c.get("displayTime")
+    if isinstance(pd, str):
+        try:
+            ts = int(datetime.fromisoformat(pd.replace("Z", "+00:00")).timestamp())
+        except ValueError:
+            ts = 0
+    elif c.get("providerPublishTime"):
+        ts = int(c["providerPublishTime"])
+    if not ts:
+        return None
+    out: dict[str, Any] = {
+        "id": f"yf:{n.get('id') or c.get('id') or url}", "title": str(title), "url": str(url),
+        "source": ((c.get("provider") or {}).get("displayName") or c.get("publisher") or "Yahoo Finance"),
+        "publishedAt": ts,
+    }
+    if c.get("summary") or c.get("description"):
+        out["summary"] = str(c.get("summary") or c.get("description"))[:400]
+    res = (c.get("thumbnail") or {}).get("resolutions") or []
+    img = next((r.get("url") for r in res if r.get("tag") != "original" and r.get("url")), None) or (res[0].get("url") if res else None)
+    if img:
+        out["imageUrl"] = img
+    return out
+
+
+def _ticker_news(symbol: str) -> list[dict[str, Any]]:
+    import yfinance as yf
+
+    items = yf.Ticker(symbol).get_news(count=20) or []
+    return [m for m in (_news_item(n) for n in items if isinstance(n, dict)) if m]
+
+
+async def ticker_news(symbol: str) -> list[dict[str, Any]]:
+    return await call(_ticker_news, symbol, retries=2)
+
+
+def earnings_time_of_day(hour: int, minute: int = 0) -> str | None:
+    """bmo (before market open) / amc (after market close) from the exchange-local announcement time; None if unknown."""
+    if hour == 0 and minute == 0:
+        return None
+    return "bmo" if hour < 12 else "amc"
+
+
+def _earnings(symbol: str) -> list[dict[str, Any]]:
+    """Upcoming/recent earnings dates [{ts, time, epsEstimate}] ascending. Raises only if every source errored."""
+    import yfinance as yf
+
+    t = yf.Ticker(symbol)
+    rows: list[dict[str, Any]] = []
+    errors = 0
+    try:
+        df = t.get_earnings_dates(limit=8)
+        if df is not None and len(df):
+            for ts, r in zip(df.index, df.to_dict("records")):
+                rows.append({"ts": int(ts.timestamp()), "time": earnings_time_of_day(ts.hour, ts.minute),
+                             "epsEstimate": _num(r.get("EPS Estimate"))})
+    except Exception as e:  # noqa: BLE001
+        errors += 1
+        log.info("earnings dates %s: %s", symbol, type(e).__name__)
+    if not rows:
+        try:
+            cal = t.calendar or {}
+            eps = _num(cal.get("Earnings Average"))
+            for d in cal.get("Earnings Date") or []:
+                # date-only: pin to 13:00 UTC so every timezone shows the right calendar day
+                rows.append({"ts": int(datetime(d.year, d.month, d.day, 13, tzinfo=timezone.utc).timestamp()), "time": None, "epsEstimate": eps})
+        except Exception as e:  # noqa: BLE001
+            errors += 1
+            log.info("calendar %s: %s", symbol, type(e).__name__)
+        if not rows and errors == 2:
+            raise RuntimeError("earnings lookup failed")
+    rows.sort(key=lambda r: r["ts"])
+    return rows
+
+
+async def earnings(symbol: str) -> list[dict[str, Any]]:
+    return await call(_earnings, symbol, retries=2)

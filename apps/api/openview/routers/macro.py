@@ -28,8 +28,8 @@ async def predictions(
 ) -> dict[str, Any]:
     force = bool(refresh)
     results = await asyncio.gather(
-        swr("pred:pm", pred.CACHE_TTL, pred.fetch_pm_cached, force),
-        swr("pred:ka", pred.CACHE_TTL, pred.fetch_kalshi, force),
+        swr("pred:pm", pred.CACHE_TTL, pred.fetch_pm_cached, force, inline_timeout=12.0),
+        swr("pred:ka", pred.CACHE_TTL, pred.fetch_kalshi, force, inline_timeout=15.0),
         return_exceptions=True,
     )
     items: list[dict[str, Any]] = []

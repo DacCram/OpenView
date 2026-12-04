@@ -3,11 +3,11 @@ import { INTERVALS, type ChartInterval } from '../../lib/chart/intervals'
 import { IcChevron } from './Icons'
 import { Popover } from './Popover'
 import { SymbolSearch } from './SymbolSearch'
-import { TickerLogo } from './TopToolbar'
+import { TickerLogo } from '../TickerLogo'
 
 interface Props {
   symbol: string
-  logo?: string | null
+  name?: string | null
   interval: ChartInterval
   onInterval: (i: ChartInterval) => void
   /** Primary pane: the symbol button opens the global Spotlight. Secondary pane: an inline search popover. */
@@ -17,16 +17,16 @@ interface Props {
 }
 
 /** Small per-pane header shown in split layout: symbol + interval. */
-export function PaneHeader({ symbol, logo, interval, onInterval, onSymbol, onSpotlight, label }: Props) {
+export function PaneHeader({ symbol, name, interval, onInterval, onSymbol, onSpotlight, label }: Props) {
   const ref = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   return (
     <div className="cv-pane-head">
       {label && <span className="cv-label !text-[9.5px]">{label}</span>}
-      <button ref={ref} className="cv-tbtn !h-6 !pl-0.5 !pr-2 !rounded-full gap-1.5" style={{ background: 'rgba(255,255,255,.05)' }} aria-label={`Change symbol, current ${symbol}`}
+      <button ref={ref} className="cv-tbtn cv-ticker !h-6 !pl-0.5 !pr-2 gap-1.5" aria-label={`Change symbol, current ${symbol}`}
         onClick={() => { if (onSpotlight) onSpotlight(); else setOpen((o) => !o) }}>
-        <TickerLogo symbol={symbol} logo={logo} size={18} />
-        <span className="cv-num font-bold text-white text-[12.5px]">{symbol.replace(/^\^/, '')}</span>
+        <TickerLogo symbol={symbol} name={name ?? undefined} size={18} />
+        <span className="cv-num font-semibold cv-ink text-[12.5px]">{symbol.replace(/^\^/, '')}</span>
         <IcChevron size={10} />
       </button>
       <Popover open={open} anchorRef={ref} onClose={() => setOpen(false)} width={300}>

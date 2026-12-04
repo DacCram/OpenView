@@ -27,6 +27,8 @@ venv/
 *.sqlite3-wal
 *.sqlite3-shm
 data/
+# packaged static data (macro calendar) must be tracked
+!apps/api/openview/data/
 
 # local run artifacts
 .local-logs/

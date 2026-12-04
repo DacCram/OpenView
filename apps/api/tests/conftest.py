@@ -14,6 +14,7 @@ def fresh_db():
     db = Database(":memory:")
     set_db(db)
     cache._inflight.clear()
+    cache._failed.clear()
     yield db
     set_db(None)
 

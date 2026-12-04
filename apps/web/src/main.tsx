@@ -9,6 +9,9 @@ import { Chart } from './pages/Chart'
 import { Macro } from './pages/Macro'
 import { Screener } from './pages/Screener'
 import { Alerts } from './pages/Alerts'
+import { ThemeProvider, bootTheme } from './lib/theme'
+
+bootTheme()
 
 const lastSymbol = (): string => { try { return localStorage.getItem(LAST_SYMBOL_KEY) || 'AAPL' } catch { return 'AAPL' } }
 
@@ -17,6 +20,7 @@ function LegacyChart() { const { symbol } = useParams(); return <Navigate to={`/
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <ThemeProvider>
     <BrowserRouter>
       <AppProvider>
         <Routes>
@@ -36,5 +40,6 @@ createRoot(document.getElementById('root')!).render(
         </Routes>
       </AppProvider>
     </BrowserRouter>
+    </ThemeProvider>
   </StrictMode>,
 )

@@ -234,3 +234,74 @@ async def fetch_profile(symbol: str) -> dict[str, Any] | None:
     if not isinstance(data, dict) or not data.get("name"):
         return None  # Finnhub answers {} for unknown symbols
     return map_profile(symbol, data)
+
+
+# ---------------------------------------------------------------- REST: company news + analyst recommendations (v3 dossier)
+API_BASE = "https://finnhub.io/api/v1"
+
+
+async def _get_json(path: str, params: dict[str, Any]) -> Any:
+    """GET a Finnhub REST endpoint (header auth, never a query token). Returns parsed JSON; raises FinnhubError."""
+    key = settings.finnhub_api_key
+    if not key:
+        raise FinnhubError("no API key")
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            r = await c.get(f"{API_BASE}{path}", params=params, headers={"X-Finnhub-Token": key})
+    except httpx.HTTPError as e:
+        raise FinnhubError(f"{path} request failed: {type(e).__name__}") from None
+    if r.status_code != 200:
+        raise FinnhubError(f"{path}: HTTP {r.status_code}", r.status_code)
+    try:
+        return r.json()
+    except ValueError:
+        raise FinnhubError(f"{path}: invalid JSON") from None
+
+
+def map_company_news(rows: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    if not isinstance(rows, list):
+        return out
+    for n in rows:
+        if not isinstance(n, dict):
+            continue
+        title, url, ts = n.get("headline"), n.get("url"), n.get("datetime")
+        if not title or not url or not isinstance(ts, (int, float)) or ts <= 0:
+            continue
+        item: dict[str, Any] = {"id": f"fh:{n.get('id') or url}", "title": str(title), "url": str(url),
+                                "source": str(n.get("source") or "Finnhub"), "publishedAt": int(ts)}
+        if n.get("summary"):
+            item["summary"] = str(n["summary"])[:400]
+        if n.get("image"):
+            item["imageUrl"] = str(n["image"])
+        out.append(item)
+    return out
+
+
+async def company_news(symbol: str, days: int = 14) -> list[dict[str, Any]]:
+    """Company news for the last `days` days. [] when unkeyed / non-US symbol."""
+    if not settings.finnhub_api_key or not is_us_equity(symbol):
+        return []
+    from datetime import date, timedelta
+
+    today = date.today()
+    data = await _get_json("/company-news", {"symbol": to_finnhub_symbol(symbol), "from": (today - timedelta(days=days)).isoformat(),
+                                             "to": today.isoformat()})
+    return map_company_news(data)
+
+
+def map_recommendation(rows: Any) -> dict[str, int] | None:
+    """Finnhub /stock/recommendation (newest period first) -> counts of the latest period."""
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+        return None
+    latest = max((r for r in rows if isinstance(r, dict)), key=lambda r: str(r.get("period") or ""))
+    try:
+        return {k: int(latest.get(k) or 0) for k in ("strongBuy", "buy", "hold", "sell", "strongSell")}
+    except (TypeError, ValueError):
+        return None
+
+
+async def recommendation_counts(symbol: str) -> dict[str, int] | None:
+    if not settings.finnhub_api_key or not is_us_equity(symbol):
+        return None
+    return map_recommendation(await _get_json("/stock/recommendation", {"symbol": to_finnhub_symbol(symbol)}))

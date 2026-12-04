@@ -1,20 +1,40 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMatch, useNavigate } from 'react-router-dom'
 import { api, type AlertEvent, type Quote } from './api'
-import { useApi, useLocalStorage } from './hooks'
+import { isTyping, useApi, useLocalStorage } from './hooks'
 import { subscribeAlerts, subscribeTicks } from './ws'
 import { fmtPrice } from './format'
 import { useSyncStatus } from './status'
+import { useWatchlists } from './watchlists'
+import type { WatchlistDoc } from './apiV2'
 
 export const LAST_SYMBOL_KEY = 'ov.lastSymbol'
-export type PanelId = 'watchlist' | 'fundamentals' | 'news' | 'odds' | 'alerts' | 'tree'
-export const PANEL_IDS: PanelId[] = ['watchlist', 'fundamentals', 'news', 'odds', 'alerts', 'tree']
+export type PanelId = 'watchlist' | 'dossier' | 'news' | 'odds' | 'alerts' | 'tree'
+export const PANEL_IDS: PanelId[] = ['watchlist', 'dossier', 'news', 'odds', 'alerts', 'tree']
 export interface Toast { id: number; title: string; body: string; tone: 'info' | 'gain' | 'loss' }
 interface Ctx {
+  /** Symbols of the ACTIVE watchlist. */
   watchlist: string[]
+  watchlists: WatchlistDoc[]
+  activeListId: number
+  setActiveList: (id: number) => void
+  createList: (name: string) => number
+  renameList: (id: number, name: string) => void
+  deleteList: (id: number) => boolean
   quotes: Record<string, Quote>
+  /** Add / remove / reorder act on the active list. */
   addSymbol: (s: string) => void
   removeSymbol: (s: string) => void
   reorder: (from: number, to: number) => void
+  /** Symbol selected on non-chart pages (dossier subject). */
+  selected: string | null
+  /** Select a symbol, open the dossier panel and expand the dock. Also reachable via window event `ov:select-symbol`. */
+  selectSymbol: (s: string) => void
+  /** Active symbol: the /c/:symbol route's, else `selected`, else the first watchlist symbol. */
+  activeSymbol: string | null
+  /** Step through the active watchlist (+1 / -1). On /c/* navigates, elsewhere selects. */
+  stepSymbol: (dir: 1 | -1) => void
+  /** Back-compat alias for `selected` (falls back to first watchlist symbol); setPeek only updates the selection. */
   peek: string | null
   setPeek: (s: string | null) => void
   direction: 'up' | 'down'
@@ -41,36 +61,31 @@ export const useApp = (): Ctx => {
   return c
 }
 
-const DEFAULT_WL = ['AAPL', 'MSFT', 'NVDA', 'TSLA', 'BTC-USD']
+const SELECTED_KEY = 'ov.selected'
+const normSym = (s: string): string => { try { return decodeURIComponent(s).toUpperCase() } catch { return s.toUpperCase() } }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [cached, setCached] = useLocalStorage<string[]>('ov.watchlist', DEFAULT_WL)
-  const [watchlist, setWatchlist] = useState<string[]>(cached)
-  const loadedRef = useRef(false)
-  const wl = useApi<{ symbols: string[] }>('/api/watchlist')
-  useEffect(() => {
-    if (wl.data && !loadedRef.current) { loadedRef.current = true; setWatchlist(wl.data.symbols); setCached(wl.data.symbols) }
-  }, [wl.data, setCached])
+  const wls = useWatchlists()
+  const watchlist = wls.active.symbols
+  const { addSymbol, removeSymbol, reorder } = wls
+  const routeMatch = useMatch('/c/:symbol')
+  const routeSymbol = routeMatch?.params.symbol ? normSym(routeMatch.params.symbol) : null
+  const navigate = useNavigate()
 
-  const persist = useCallback((next: string[]) => {
-    setWatchlist(next); setCached(next)
-    api('/api/watchlist', { method: 'PUT', json: { symbols: next } }).catch(() => { /* kept locally */ })
-  }, [setCached])
-  const addSymbol = useCallback((s: string) => {
-    const u = s.trim().toUpperCase()
-    if (!u) return
-    setWatchlist((p) => { if (p.includes(u)) return p; const n = [...p, u]; persist(n); return n })
-  }, [persist])
-  const removeSymbol = useCallback((s: string) => persist(watchlist.filter((x) => x !== s)), [persist, watchlist])
-  const reorder = useCallback((from: number, to: number) => {
-    if (from === to) return
-    const n = [...watchlist]; const [m] = n.splice(from, 1); n.splice(to, 0, m); persist(n)
-  }, [persist, watchlist])
+  const [selected, setSelected] = useState<string | null>(() => { try { return localStorage.getItem(SELECTED_KEY) } catch { return null } })
+  const setPeek = useCallback((s: string | null) => {
+    const u = s ? s.toUpperCase() : null
+    setSelected(u)
+    try { if (u) localStorage.setItem(SELECTED_KEY, u) } catch { /* ignore */ }
+  }, [])
+  const activeSymbol = routeSymbol ?? selected ?? watchlist[0] ?? null
+  const peek = selected ?? watchlist[0] ?? null
 
-  const symKey = [...new Set([...watchlist, '^GSPC'])].join(',')
+  const symKey = [...new Set([...watchlist, ...(activeSymbol ? [activeSymbol] : []), '^GSPC'])].join(',')
   const q = useApi<{ quotes: Quote[] }>(`/api/quotes?symbols=${encodeURIComponent(symKey)}`, 20000)
   const [live, setLive] = useState<Record<string, number>>({})
-  useEffect(() => subscribeTicks(watchlist, (t) => setLive((p) => ({ ...p, [t.symbol]: t.price }))), [watchlist])
+  const liveKey = watchlist.join(',')
+  useEffect(() => subscribeTicks(watchlist, (t) => setLive((p) => ({ ...p, [t.symbol]: t.price }))), [liveKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const quotes = useMemo(() => {
     const m: Record<string, Quote> = {}
     for (const x of q.data?.quotes ?? []) {
@@ -81,9 +96,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return m
   }, [q.data, live])
   const direction: 'up' | 'down' = (quotes['^GSPC']?.changePct ?? 0) >= 0 ? 'up' : 'down'
-
-  const [peek, setPeek] = useState<string | null>(null)
-  useEffect(() => { if (!peek && watchlist.length) setPeek(watchlist[0]) }, [peek, watchlist])
 
   const [toasts, setToasts] = useState<Toast[]>([])
   const tid = useRef(1)
@@ -119,12 +131,55 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [railOpen, setRailOpen] = useState(false)
-  const [panelRaw, setPanel] = useLocalStorage<PanelId>('ov.panel', 'watchlist')
-  const panel: PanelId = PANEL_IDS.includes(panelRaw) ? panelRaw : 'watchlist'
+  const [panelRaw, setPanel] = useLocalStorage<string>('ov.panel', 'watchlist')
+  const panel: PanelId = panelRaw === 'fundamentals' ? 'dossier' : PANEL_IDS.includes(panelRaw as PanelId) ? (panelRaw as PanelId) : 'watchlist'
   const [panelOpen, setPanelOpen] = useLocalStorage<boolean>('ov.panelOpen', true)
   const openPanel = useCallback((p: PanelId) => { setPanel(p); setPanelOpen(true); setRailOpen(true) }, [setPanel, setPanelOpen])
   useSyncStatus()
 
-  const value: Ctx = { watchlist, quotes, addSymbol, removeSymbol, reorder, peek, setPeek, direction, toasts, pushToast, dismissToast, searchOpen, setSearchOpen, railOpen, setRailOpen, eventsSeen, panel, setPanel, panelOpen, setPanelOpen, openPanel }
+  const selectSymbol = useCallback((s: string) => { setPeek(s); openPanel('dossier') }, [setPeek, openPanel])
+  useEffect(() => {
+    const f = (e: Event) => {
+      const sym = (e as CustomEvent<{ symbol?: string }>).detail?.symbol
+      if (sym) selectSymbol(sym)
+    }
+    window.addEventListener('ov:select-symbol', f)
+    return () => window.removeEventListener('ov:select-symbol', f)
+  }, [selectSymbol])
+
+  const stepRef = useRef({ watchlist, activeSymbol, routeSymbol })
+  stepRef.current = { watchlist, activeSymbol, routeSymbol }
+  const stepSymbol = useCallback((dir: 1 | -1) => {
+    const { watchlist: wl, activeSymbol: cur, routeSymbol: rs } = stepRef.current
+    if (!wl.length) return
+    const i = cur ? wl.indexOf(cur) : -1
+    const next = i < 0 ? (dir > 0 ? wl[0] : wl[wl.length - 1]) : wl[Math.max(0, Math.min(wl.length - 1, i + dir))]
+    if (!next || next === cur) return
+    stepRef.current = { ...stepRef.current, activeSymbol: next } // so rapid key repeats build on this step before React re-renders
+    if (rs) navigate(`/c/${encodeURIComponent(next)}`, { replace: true }); else setPeek(next)
+  }, [navigate, setPeek])
+
+  // ArrowUp / ArrowDown step through the active watchlist from anywhere (unless typing or a modal is open)
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      if (isTyping(e) || searchOpen) return
+      if (document.querySelector('[aria-modal="true"]')) return
+      const t = e.target as HTMLElement | null
+      if (t?.closest?.('[role="listbox"],[role="menu"],[role="slider"],[role="radiogroup"]')) return
+      e.preventDefault()
+      stepSymbol(e.key === 'ArrowDown' ? 1 : -1)
+    }
+    window.addEventListener('keydown', f)
+    return () => window.removeEventListener('keydown', f)
+  }, [searchOpen, stepSymbol])
+
+  const { lists, activeId, setActive, createList, renameList, deleteList } = wls
+  const value: Ctx = useMemo(() => ({
+    watchlist, watchlists: lists, activeListId: activeId, setActiveList: setActive, createList, renameList, deleteList,
+    quotes, addSymbol, removeSymbol, reorder, selected, selectSymbol, activeSymbol, stepSymbol, peek, setPeek, direction,
+    toasts, pushToast, dismissToast, searchOpen, setSearchOpen, railOpen, setRailOpen, eventsSeen, panel, setPanel, panelOpen, setPanelOpen, openPanel,
+  }), [watchlist, lists, activeId, setActive, createList, renameList, deleteList, quotes, addSymbol, removeSymbol, reorder, selected, selectSymbol, activeSymbol, stepSymbol, peek, setPeek, direction,
+    toasts, pushToast, dismissToast, searchOpen, railOpen, eventsSeen, panel, setPanel, panelOpen, setPanelOpen, openPanel])
   return <C.Provider value={value}>{children}</C.Provider>
 }

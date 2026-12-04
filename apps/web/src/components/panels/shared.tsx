@@ -2,20 +2,21 @@ import type { ReactNode } from 'react'
 import { useMatch } from 'react-router-dom'
 import { useApp } from '../../lib/AppContext'
 
-/** Symbol context for panels: `routeSymbol` is set only on /c/:symbol; `symbol` always resolves (selected watchlist symbol, then SPY). */
+/** Symbol context for panels: `routeSymbol` is set only on /c/:symbol; `symbol` always resolves (active symbol, then SPY). */
 export function usePanelSymbol(): { routeSymbol: string | null; symbol: string } {
   const m = useMatch('/c/:symbol')
-  const { peek } = useApp()
+  const { activeSymbol } = useApp()
   let routeSymbol: string | null = null
   if (m?.params.symbol) { try { routeSymbol = decodeURIComponent(m.params.symbol).toUpperCase() } catch { routeSymbol = m.params.symbol.toUpperCase() } }
-  return { routeSymbol, symbol: routeSymbol ?? peek ?? 'SPY' }
+  return { routeSymbol, symbol: routeSymbol ?? activeSymbol ?? 'SPY' }
 }
 
+/** Editorial panel header: 40px, title + muted context, hairline underneath. */
 export function PanelHeader({ title, sub, right }: { title: ReactNode; sub?: ReactNode; right?: ReactNode }) {
   return (
-    <div className="flex items-center gap-2 h-9 px-3 shrink-0 border-b border-white/[.06]">
-      <h2 className="label !text-white/60">{title}</h2>
-      {sub && <span className="num text-[11px] text-accent/90 truncate">{sub}</span>}
+    <div className="flex items-center gap-2 h-10 px-4 shrink-0 border-b border-line">
+      <h2 className="text-[12.5px] font-semibold text-ink">{title}</h2>
+      {sub && <span className="num text-[11.5px] text-ink-3 truncate">{sub}</span>}
       <div className="flex-1" />
       {right}
     </div>
@@ -23,16 +24,17 @@ export function PanelHeader({ title, sub, right }: { title: ReactNode; sub?: Rea
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="px-4 py-6 text-center text-[12.5px] text-white/40 leading-relaxed">{children}</div>
+  return <div className="px-4 py-8 text-center text-[12.5px] text-ink-3 leading-relaxed">{children}</div>
 }
 
-export function Tabs<T extends string>({ items, value, onChange }: { items: { id: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+/** Small uppercase section label used inside panels. */
+export function Eyebrow({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
-    <div className="inline-flex p-0.5 rounded-full bg-white/[.05] border border-white/[.07]">
-      {items.map((it) => (
-        <button key={it.id} onClick={() => onChange(it.id)} className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-medium transition-colors ${value === it.id ? 'bg-white/12 text-white' : 'text-white/50 hover:text-white/80'}`}
-          style={value === it.id ? { background: 'rgba(255,255,255,.12)' } : undefined}>{it.label}</button>
-      ))}
+    <div className="flex items-center justify-between mb-1.5">
+      <span className="text-[10.5px] font-medium uppercase tracking-[.09em] text-ink-3">{children}</span>
+      {right}
     </div>
   )
 }
+
+export const inputCls = 'w-full min-w-0 rounded-ctl border border-line bg-transparent px-2.5 py-1.5 text-[12.5px] text-ink placeholder:text-ink-3 outline-none transition-colors hover:border-line-strong focus:border-accent'

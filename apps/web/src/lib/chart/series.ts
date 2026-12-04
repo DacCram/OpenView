@@ -4,7 +4,8 @@ import {
 } from 'lightweight-charts'
 import type { Candle } from '../api'
 import { heikinAshi } from '../indicators'
-import { GAIN, LOSS } from './indicatorSeries'
+import type { ChartPalette } from '../theme'
+import { areaOptionsFromPalette, barOptionsFromPalette, candleOptionsFromPalette, lineOptionsFromPalette, mainSeriesOptions } from './chartTheme'
 import type { ChartType } from './intervals'
 
 /** Sort, drop null rows, de-duplicate timestamps (last wins). */
@@ -20,18 +21,18 @@ export function cleanCandles(raw: Candle[]): Candle[] {
 
 export const isLineType = (t: ChartType): boolean => t === 'area' || t === 'line'
 
-export function createMainSeries(chart: IChartApi, ctype: ChartType, upTrend: boolean): ISeriesApi<SeriesType> {
+/** Create the main price series coloured from the active chart palette (re-colour later with `applyMainSeriesTheme`). */
+export function createMainSeries(chart: IChartApi, ctype: ChartType, p: ChartPalette): ISeriesApi<SeriesType> {
   const base = { lastValueVisible: true, priceLineVisible: true }
-  if (ctype === 'area') {
-    return chart.addSeries(AreaSeries, { ...base, lineColor: upTrend ? GAIN : LOSS, topColor: upTrend ? 'rgba(0,230,118,.28)' : 'rgba(255,77,94,.28)', bottomColor: 'rgba(0,0,0,0)', lineWidth: 2 })
-  }
-  if (ctype === 'line') return chart.addSeries(LineSeries, { ...base, color: '#38E1FF', lineWidth: 2 })
-  if (ctype === 'bar') return chart.addSeries(BarSeries, { ...base, upColor: GAIN, downColor: LOSS })
-  const hollow = ctype === 'hollow'
-  return chart.addSeries(CandlestickSeries, {
-    ...base, upColor: hollow ? 'rgba(0,0,0,0)' : GAIN, downColor: LOSS,
-    borderUpColor: GAIN, borderDownColor: LOSS, wickUpColor: GAIN, wickDownColor: LOSS, borderVisible: true,
-  })
+  if (ctype === 'area') return chart.addSeries(AreaSeries, { ...base, ...areaOptionsFromPalette(p), lineWidth: 2 })
+  if (ctype === 'line') return chart.addSeries(LineSeries, { ...base, ...lineOptionsFromPalette(p), lineWidth: 2 })
+  if (ctype === 'bar') return chart.addSeries(BarSeries, { ...base, ...barOptionsFromPalette(p) })
+  return chart.addSeries(CandlestickSeries, { ...base, ...candleOptionsFromPalette(p, ctype === 'hollow') })
+}
+
+/** Push a new palette into an existing main series (no re-creation, keeps data/zoom). */
+export function applyMainSeriesTheme(series: ISeriesApi<SeriesType>, ctype: ChartType, p: ChartPalette): void {
+  try { series.applyOptions(mainSeriesOptions(ctype, p) as never) } catch { /* series removed */ }
 }
 
 export function toMainData(ctype: ChartType, bars: Candle[]) {

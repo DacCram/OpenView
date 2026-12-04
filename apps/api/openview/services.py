@@ -7,7 +7,7 @@ import logging
 from typing import Any
 
 from . import indicators as ind
-from .cache import UpstreamError, swr
+from .cache import INLINE_TIMEOUT, UpstreamError, swr
 from .db import get_db, now
 from .market import quote_ttl
 from .providers import yahoo
@@ -45,8 +45,37 @@ def _write_quotes(quotes: list[dict], ttl: int) -> None:
     ])
 
 
-async def get_quotes(symbols: list[str], force: bool = False) -> tuple[list[dict], bool]:
-    """Per-symbol cached quotes. Missing/expired are batch-fetched; on upstream failure stale values are served."""
+_quote_inflight: dict[tuple[str, ...], asyncio.Task] = {}
+
+
+async def _fetch_and_store_quotes(need: list[str], ttl: int) -> list[dict]:
+    got = await yahoo.quotes(need)
+    await asyncio.to_thread(_write_quotes, got, ttl)
+    return got
+
+
+async def _batch_refresh(need: list[str], ttl: int) -> list[dict]:
+    """One de-duplicated, shielded yfinance batch call for `need` (concurrent callers share it; a caller that gives up
+    waiting does not cancel it, so the cache still gets filled)."""
+    k = tuple(sorted(need))
+    task = _quote_inflight.get(k)
+    if task is None or task.done():
+        async def run() -> list[dict]:
+            try:
+                return await _fetch_and_store_quotes(need, ttl)
+            finally:
+                _quote_inflight.pop(k, None)
+
+        task = asyncio.ensure_future(run())
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())
+        _quote_inflight[k] = task
+    return await asyncio.shield(task)
+
+
+async def get_quotes(symbols: list[str], force: bool = False, inline_timeout: float = INLINE_TIMEOUT) -> tuple[list[dict], bool]:
+    """Per-symbol cached quotes. Missing/expired symbols are refreshed INLINE in one batched yfinance call; the
+    result is flagged stale only if that refresh failed (or took longer than `inline_timeout` while stale values
+    were available, in which case it keeps running in the background and fills the cache)."""
     symbols = list(dict.fromkeys(s.strip().upper() for s in symbols if s.strip()))
     cached = await asyncio.to_thread(_read_quotes, symbols)
     ttl = quote_ttl()
@@ -61,14 +90,22 @@ async def get_quotes(symbols: list[str], force: bool = False) -> tuple[list[dict
             need.append(s)
     stale = False
     if need:
+        have_all_stale = all(s in cached for s in need)
         try:
-            got = await yahoo.quotes(need)
-            await asyncio.to_thread(_write_quotes, got, ttl)
+            if have_all_stale:
+                got = await asyncio.wait_for(_batch_refresh(need, ttl), inline_timeout)
+            else:
+                got = await _batch_refresh(need, ttl)  # something is missing entirely: must wait for upstream
             for q in got:
                 fresh[q["symbol"].upper()] = q
-        except UpstreamError:
+        except asyncio.CancelledError:
+            raise
+        except (UpstreamError, asyncio.TimeoutError, Exception) as e:  # noqa: BLE001
             if not any(s in cached for s in need) and not fresh:
-                raise
+                if isinstance(e, UpstreamError):
+                    raise
+                raise UpstreamError(f"{type(e).__name__}: {e}") from e
+            log.warning("quote refresh failed/slow, serving stale: %s", e)
         for s in need:
             if s not in fresh and s in cached:
                 fresh[s] = cached[s][0]
@@ -84,7 +121,14 @@ async def get_candles(symbol: str, interval: str, rng: str, force: bool = False)
 
 async def get_spark(symbols: list[str]) -> tuple[dict[str, list[float]], bool]:
     key = "spark:" + ",".join(sorted(symbols))
-    return await swr(key, 900, lambda: yahoo.spark(symbols))
+
+    async def fetch() -> dict[str, list[float]]:
+        out = await yahoo.spark(symbols)
+        if not out:
+            raise UpstreamError("spark: no daily bars returned")  # never cache an empty result for 15 min
+        return out
+
+    return await swr(key, 900, fetch)
 
 
 # ------------------------------------------------------------------ universe
@@ -142,3 +186,48 @@ async def build_screener() -> dict[str, Any]:
 
 async def get_screener(force: bool = False) -> tuple[dict, bool]:
     return await swr(SCREENER_KEY, SCREENER_TTL, build_screener, force)
+
+
+# ------------------------------------------------------------------ background warmer
+def dashboard_symbols() -> tuple[list[str], list[str]]:
+    """(quote symbols, spark symbols) the dashboard needs: indices, macro, yields, movers universe, watchlists."""
+    from .routers import market as m  # local import: routers import services
+
+    idx = [s for s, _ in m.INDICES]
+    macro = ["DX-Y.NYB", "^VIX", "BTC-USD"]
+    yields = [s for _, s in m.YIELDS]
+    db = get_db()
+    extra: list[str] = []
+    try:
+        extra += [r["symbol"] for r in db.query("SELECT symbol FROM watchlist")]
+    except Exception:  # noqa: BLE001 - table may be gone after the multi-watchlist migration
+        pass
+    try:
+        for r in db.query("SELECT symbols FROM watchlists"):
+            extra += [str(x) for x in json.loads(r["symbols"] or "[]")]
+    except Exception:  # noqa: BLE001
+        pass
+    uni = [u["symbol"] for u in universe_rows()]
+    quotes = list(dict.fromkeys(idx + macro + yields + uni + extra))
+    return quotes, idx + macro
+
+
+async def warm_once() -> None:
+    quotes, spark = await asyncio.to_thread(dashboard_symbols)
+    await get_quotes(quotes)
+    await get_spark(spark)
+
+
+async def warm_worker() -> None:
+    """Keep the dashboard universe warm (30s in market hours, 5 min otherwise) so the first visitor after idle is fast."""
+    from .market import us_market_open
+
+    await asyncio.sleep(3)
+    while True:
+        try:
+            await warm_once()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            log.warning("warmer cycle failed: %s", e)
+        await asyncio.sleep(30 if us_market_open() else 300)

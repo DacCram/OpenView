@@ -78,3 +78,42 @@ async def fundamentals(symbol: str) -> dict[str, Any]:
     if not metrics:
         raise UpstreamError(f"no EDGAR facts for {symbol}", 404)
     return metrics
+
+
+# ---------------------------------------------------------------- v3: recent filings list
+SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
+FILING_FORMS = ("10-K", "10-Q", "8-K")
+
+
+def parse_filings(sub: dict[str, Any], cik: int, limit: int = 8, forms: tuple[str, ...] = FILING_FORMS) -> list[dict[str, Any]]:
+    """EDGAR submissions JSON -> latest `limit` filings of the given forms, newest first, with direct document URLs."""
+    rec = (sub.get("filings") or {}).get("recent") or {}
+    form, dates, acc, docs = rec.get("form") or [], rec.get("filingDate") or [], rec.get("accessionNumber") or [], rec.get("primaryDocument") or []
+    desc, items = rec.get("primaryDocDescription") or [], rec.get("items") or []
+    out: list[dict[str, Any]] = []
+    for i, f in enumerate(form):
+        if f not in forms or i >= len(dates) or i >= len(acc):
+            continue
+        doc = docs[i] if i < len(docs) else ""
+        nodash = str(acc[i]).replace("-", "")
+        url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{nodash}/{doc}" if doc else \
+            f"https://www.sec.gov/Archives/edgar/data/{cik}/{nodash}/"
+        d = (desc[i] if i < len(desc) else "") or None
+        if d and d.strip().upper() == f:
+            d = None
+        if f == "8-K" and not d and i < len(items) and items[i]:
+            d = f"Items {items[i]}"
+        out.append({"form": f, "date": dates[i], "url": url, "description": d})
+    out.sort(key=lambda x: x["date"], reverse=True)
+    return out[:limit]
+
+
+async def filings(symbol: str, limit: int = 8) -> list[dict[str, Any]]:
+    """Latest 10-K/10-Q/8-K filings for a US-listed ticker. [] when the symbol has no CIK (non-US, crypto, index)."""
+    async with httpx.AsyncClient() as client:
+        cik = await _cik(client, symbol)
+        if cik is None:
+            return []
+        r = await client.get(SUBMISSIONS_URL.format(cik=cik), headers=_headers(), timeout=20)
+        r.raise_for_status()
+        return parse_filings(r.json(), cik, limit)

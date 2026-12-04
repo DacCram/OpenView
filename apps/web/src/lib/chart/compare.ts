@@ -1,4 +1,5 @@
 export const MAX_COMPARE = 5
+/** Legacy fixed colours; the chart uses `compareColorFor(palette, i)` from chartTheme. */
 export const COMPARE_COLORS = ['#6EA8FF', '#E879F9', '#FDE047', '#2DD4BF', '#FB923C']
 export const compareColor = (i: number): string => COMPARE_COLORS[i % COMPARE_COLORS.length]
 

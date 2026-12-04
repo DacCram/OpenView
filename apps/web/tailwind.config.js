@@ -1,19 +1,39 @@
 /** @type {import('tailwindcss').Config} */
+const v = (name) => `rgb(var(--${name}) / <alpha-value>)`
+
+// OpenView v3 tokens. Every colour is a CSS variable owned by src/lib/theme.tsx (rgb triplets), so all four themes
+// (obsidian / paper / frost / terminal) flip without touching components.
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
-        gain: '#00E676', loss: '#FF4D5E', accent: '#38E1FF', ink: '#06080C',
-        canvas: '#06080C', panel: '#0B0F17', popover: '#111827',
+        canvas: v('canvas'), panel: v('panel'), pop: v('pop'),
+        ink: v('ink'), 'ink-2': v('ink-2'), 'ink-3': v('ink-3'),
+        hover: v('hover'),
+        accent: v('accent'), gain: v('gain'), loss: v('loss'),
+        // amber/blue keep the numeric shades legacy code used (e.g. text-amber-400) mapped to the themed value
+        amber: { DEFAULT: v('amber'), 300: v('amber'), 400: v('amber'), 500: v('amber'), 600: v('amber') },
+        blue: { DEFAULT: v('blue'), 300: v('blue'), 400: v('blue'), 500: v('blue'), 600: v('blue') },
+        line: 'var(--line)', 'line-strong': 'var(--line-strong)',
+        // legacy alias for the elevated surface (pre-v3 `bg-popover`)
+        popover: v('pop'),
+        // legacy light-on-dark utilities (text-white/60, bg-white/5, border-white/10) follow the ink var
+        white: v('ink'),
+        black: '#000',
       },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
+        mono: ['ui-monospace', 'SFMono-Regular', '"JetBrains Mono"', 'Menlo', 'Consolas', 'monospace'],
       },
-      borderRadius: { card: '18px', dense: '14px' },
-      height: { bar: '40px' },
-      spacing: { bar: '40px', dock: '44px', 'safe-b': 'env(safe-area-inset-bottom)' },
+      fontSize: {
+        '2xs': ['0.6875rem', '1rem'],
+      },
+      borderRadius: { card: 'var(--radius-card)', ctl: 'var(--radius-ctl)', dense: '6px' },
+      boxShadow: { pop: 'var(--shadow)' },
+      height: { bar: '44px' },
+      spacing: { bar: '44px', dock: '44px', 'safe-b': 'env(safe-area-inset-bottom)' },
+      transitionDuration: { 120: '120ms' },
     },
   },
   plugins: [],

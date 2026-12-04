@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import {
-  ColorType, createChart, CrosshairMode, LineSeries, LineStyle, PriceScaleMode,
+  createChart, LineSeries, LineStyle, PriceScaleMode,
   type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type SeriesType, type UTCTimestamp,
 } from 'lightweight-charts'
 import type { Alert, Candle } from '../../lib/api'
@@ -10,12 +10,13 @@ import { subscribeTicks } from '../../lib/ws'
 import { comparePath, type CompareResponse } from '../../lib/apiV2'
 import type { IndicatorInstance } from '../../lib/indicators'
 import type { ScaleMode } from '../../lib/chartPrefs'
-import { compareChangePct, compareColor, rebaseCompare } from '../../lib/chart/compare'
-import { createIndicator, destroyIndicators, indicatorsKey, layoutPanes, type IndicatorHandle, type LegendItem } from '../../lib/chart/indicatorSeries'
+import { compareChangePct, rebaseCompare } from '../../lib/chart/compare'
+import { alertColor, chartOptionsFromPalette, compareColorFor, installDevThemeSwitcher, isTransparent, useThemePalette } from '../../lib/chart/chartTheme'
+import { createIndicator, destroyIndicators, indicatorColorsKey, indicatorsKey, layoutPanes, type IndicatorHandle, type LegendItem } from '../../lib/chart/indicatorSeries'
 import { intervalDef, isDailyPlus, type ChartInterval, type ChartType } from '../../lib/chart/intervals'
 import { DEFAULT_VISIBLE_BARS, fetchRangeFor, rangeWindow, type RangeId } from '../../lib/chart/ranges'
 import { resampleClosesForInterval, resampleForInterval } from '../../lib/chart/resample'
-import { cleanCandles, createMainSeries, isLineType, toMainData } from '../../lib/chart/series'
+import { applyMainSeriesTheme, cleanCandles, createMainSeries, isLineType, toMainData } from '../../lib/chart/series'
 import type { SyncBus } from '../../lib/chart/syncBus'
 import { formatAxisTime, formatCrosshairTime, type TzId } from '../../lib/chart/tz'
 import { Legend, type CompareChip, type LegendExtra } from './Legend'
@@ -68,6 +69,8 @@ export function ChartPane(p: ChartPaneProps) {
   const compareList = useMemo(() => p.compare ?? [], [p.compare])
   const compareKey = compareList.join(',')
 
+  const palette = useThemePalette()
+  const paletteRef = useRef(palette); paletteRef.current = palette
   const box = useRef<HTMLDivElement>(null)
   const [chart, setChart] = useState<IChartApi | null>(null)
   const chartRef = useRef<IChartApi | null>(null)
@@ -104,24 +107,17 @@ export function ChartPane(p: ChartPaneProps) {
   useEffect(() => {
     const el = box.current
     if (!el) return
+    const pal = chartOptionsFromPalette(paletteRef.current)
     const c = createChart(el, {
+      ...pal,
       autoSize: true,
-      layout: {
-        background: { type: ColorType.Solid, color: 'transparent' }, textColor: 'rgba(232,238,246,.66)', fontSize: 12, fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
-        panes: { separatorColor: 'rgba(255,255,255,.08)', separatorHoverColor: 'rgba(56,225,255,.25)' }, attributionLogo: false,
-      },
-      grid: { vertLines: { color: 'rgba(255,255,255,.035)' }, horzLines: { color: 'rgba(255,255,255,.045)' } },
-      rightPriceScale: { borderColor: 'rgba(255,255,255,.08)', scaleMargins: { top: TOP_MARGIN, bottom: 0.06 }, minimumWidth: 64 },
-      timeScale: { borderColor: 'rgba(255,255,255,.08)', timeVisible: true, secondsVisible: false, rightOffset: 6, minBarSpacing: 0.4 },
-      crosshair: {
-        mode: CrosshairMode.Normal,
-        vertLine: { color: 'rgba(56,225,255,.45)', labelBackgroundColor: '#1B2638', style: LineStyle.Dashed },
-        horzLine: { color: 'rgba(56,225,255,.45)', labelBackgroundColor: '#1B2638', style: LineStyle.Dashed },
-      },
+      layout: { ...pal.layout, fontSize: 12, fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif', attributionLogo: false },
+      rightPriceScale: { ...pal.rightPriceScale, scaleMargins: { top: TOP_MARGIN, bottom: 0.06 }, minimumWidth: 64 },
+      timeScale: { ...pal.timeScale, timeVisible: true, secondsVisible: false, rightOffset: 6, minBarSpacing: 0.4 },
     })
     setChart(c)
     // dev-only handle used by the visual verification scripts
-    if (import.meta.env.DEV) { const g = window as unknown as { __ovCharts?: Record<string, IChartApi> }; (g.__ovCharts ??= {})[paneId] = c }
+    if (import.meta.env.DEV) { installDevThemeSwitcher(); const g = window as unknown as { __ovCharts?: Record<string, IChartApi> }; (g.__ovCharts ??= {})[paneId] = c }
     chartRef.current = c
     return () => { setChart(null) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -134,12 +130,16 @@ export function ChartPane(p: ChartPaneProps) {
     if (c) setTimeout(() => { try { c.remove() } catch { /* already gone */ } }, 0)
   }, [])
 
+  // theme change: re-apply canvas options in place (chart + series objects are kept, so zoom/drawings survive)
+  useEffect(() => {
+    if (!chart) return
+    try { chart.applyOptions(chartOptionsFromPalette(palette)) } catch { /* disposed */ }
+  }, [chart, palette])
+
   // ---------------------------------------------------------------- main series (re-created on chart type change)
   useEffect(() => {
     if (!chart) return
-    const closes = candlesRef.current
-    const up = closes.length ? closes[closes.length - 1].c >= closes[0].c : true
-    const s = createMainSeries(chart, ctype, up)
+    const s = createMainSeries(chart, ctype, paletteRef.current)
     setMain(s)
     onMain?.({ chart, series: s })
     return () => {
@@ -149,6 +149,8 @@ export function ChartPane(p: ChartPaneProps) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, ctype])
+
+  useEffect(() => { if (main) applyMainSeriesTheme(main, ctypeRef.current, palette) }, [main, palette])
 
   // price scale: mode + margins (top margin keeps the topmost axis label fully visible)
   useEffect(() => {
@@ -238,15 +240,24 @@ export function ChartPane(p: ChartPaneProps) {
 
   // ---------------------------------------------------------------- indicators (structure re-created only when settings change)
   const indKey = indicatorsKey(p.indicators)
+  const indColors = indicatorColorsKey(p.indicators)
   useEffect(() => {
     if (!chart || !main) return
-    const handles = indsRef.current.filter((i) => i.visible).map((i) => createIndicator(chart, i))
+    const handles = indsRef.current.filter((i) => i.visible).map((i) => createIndicator(chart, i, paletteRef.current))
     handlesRef.current = handles
     layoutPanes(chart)
     if (candlesRef.current.length) handles.forEach((h) => h.setData(candlesRef.current))
     setLegendItems(handles.flatMap((h) => h.legend))
     return () => { destroyIndicators(chart, handles); handlesRef.current = []; setLegendItems([]) }
   }, [chart, main, indKey])
+
+  // theme / user colour change: recolour indicator series in place (no re-creation, no zoom loss)
+  useEffect(() => {
+    const hs = handlesRef.current
+    if (!hs.length) return
+    for (const h of hs) { const ind = indsRef.current.find((i) => i.id === h.id); if (ind) h.recolor(ind, palette) }
+    setVer((n) => n + 1)
+  }, [palette, indColors, indKey])
 
   // ---------------------------------------------------------------- compare overlays
   const cmpPath = compareList.length ? comparePath(compareList, def.api, fetchRange) : null
@@ -257,7 +268,7 @@ export function ChartPane(p: ChartPaneProps) {
     if (!chart || !main || !compareList.length) return
     const created = compareList.map((sym, i) => ({
       symbol: sym,
-      series: chart.addSeries(LineSeries, { color: compareColor(i), lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: true, title: sym }),
+      series: chart.addSeries(LineSeries, { color: compareColorFor(paletteRef.current, i), lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: true, title: sym }),
     }))
     cmpRef.current = created
     return () => {
@@ -265,6 +276,9 @@ export function ChartPane(p: ChartPaneProps) {
       cmpRef.current = []
     }
   }, [chart, main, cmpSeriesKey, compareList])
+  useEffect(() => {
+    cmpRef.current.forEach((c, i) => { try { c.series.applyOptions({ color: compareColorFor(palette, i) }) } catch { /* gone */ } })
+  }, [palette, cmpSeriesKey, main])
   const cmpPoints = useMemo(() => {
     const out = new Map<string, { t: number; c: number }[]>()
     for (const s of cmpOk?.series ?? []) out.set(s.symbol.toUpperCase(), resampleClosesForInterval(s.points ?? [], interval))
@@ -294,10 +308,10 @@ export function ChartPane(p: ChartPaneProps) {
     const lines: IPriceLine[] = []
     for (const a of p.alerts ?? []) {
       if (a.threshold == null) continue
-      lines.push(main.createPriceLine({ price: a.threshold, color: '#FFB84D', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: a.type === 'price_above' ? 'Alert ≥' : 'Alert ≤' }))
+      lines.push(main.createPriceLine({ price: a.threshold, color: alertColor(palette), lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: a.type === 'price_above' ? 'Alert ≥' : 'Alert ≤' }))
     }
     return () => { for (const l of lines) { try { main.removePriceLine(l) } catch { /* series gone */ } } }
-  }, [main, p.alerts])
+  }, [main, p.alerts, palette])
 
   // ---------------------------------------------------------------- live ticks
   useEffect(() => {
@@ -407,25 +421,24 @@ export function ChartPane(p: ChartPaneProps) {
   })
   let visFrom: number | null = null
   if (chart && compareList.length) { try { visFrom = (chart.timeScale().getVisibleRange()?.from as number | undefined) ?? null } catch { /* disposed */ } }
-  const chips: CompareChip[] = compareList.map((s, i) => ({ symbol: s, color: compareColor(i), pct: compareChangePct(cmpPoints.get(s.toUpperCase()) ?? [], visFrom) }))
+  const chips: CompareChip[] = compareList.map((s, i) => ({ symbol: s, color: compareColorFor(palette, i), pct: compareChangePct(cmpPoints.get(s.toUpperCase()) ?? [], visFrom) }))
 
-  const status: { text: string; tone: 'warn' | 'bad' | 'ok' | 'dim' } | null =
-    cd.error && bars.length ? { text: 'Refresh failed · showing last data', tone: 'bad' }
-      : cd.data?.stale ? { text: 'Stale data', tone: 'warn' }
-        : p.live ? { text: 'LIVE', tone: 'ok' } : bars.length ? { text: 'Polling', tone: 'dim' } : null
-  const toneColor = { warn: '#FFB84D', bad: '#FF4D5E', ok: '#00E676', dim: 'rgba(232,238,246,.6)' } as const
+  // one quiet line only: LIVE feed, or a failed refresh. (Stale/polling states live in the app-wide status popover.)
+  const status: { text: string; err: boolean } | null =
+    cd.error && bars.length ? { text: 'Refresh failed · showing last data', err: true } : p.live && bars.length ? { text: 'Live', err: false } : null
+  const surface = isTransparent(palette.bg) ? 'rgb(var(--panel) / .55)' : palette.bg
 
   return (
     <div className={`flex flex-col min-w-0 min-h-0 flex-1 relative ${p.active ? 'cv-pane-active' : ''}`} onPointerDown={p.onActivate} data-pane={paneId}>
       {p.header}
-      <div className="relative flex-1 min-h-0 overflow-hidden" style={{ background: '#06080C' }}>
-        {watermark && <div className="cv-watermark" aria-hidden="true">{symbol.replace(/^\^/, '')}</div>}
+      <div className="relative flex-1 min-h-0 overflow-hidden" style={{ background: surface }}>
+        {watermark && <div className="cv-watermark" style={{ color: palette.watermark }} aria-hidden="true">{symbol.replace(/^\^/, '')}</div>}
         {/* top padding keeps the topmost price-axis label fully inside the canvas */}
         <div ref={box} className="absolute inset-0" style={{ padding: '10px 0 0 0', zIndex: 1 }} />
         <Legend symbol={symbol} name={p.name} intervalLabel={def.label} bar={shown} prevClose={prevClose} extras={extras} compare={chips} onRemoveCompare={p.onRemoveCompare} />
         {status && (
-          <span className="cv-status" style={{ color: toneColor[status.tone] }}>
-            {status.tone === 'ok' && <span className="cv-live-dot" />}
+          <span className="cv-status" data-err={status.err}>
+            <i className="cv-status-dot" />
             {status.text}
           </span>
         )}
@@ -437,10 +450,10 @@ export function ChartPane(p: ChartPaneProps) {
           </div>
         )}
         {!loading && !bars.length && (
-          <div className="absolute inset-0 z-[3] flex items-center justify-center p-6" style={{ background: '#06080C' }}>
-            <div className="flex items-center gap-3 text-[13px] rounded-xl px-4 py-3" style={{ background: '#111827', border: '1px solid rgba(255,255,255,.08)' }}>
-              <span className="w-2 h-2 rounded-full bg-loss shrink-0" />
-              <span className="text-white/70">{cd.error ?? 'No candle data for this symbol / interval.'}</span>
+          <div className="absolute inset-0 z-[3] flex items-center justify-center p-6" style={{ background: surface }}>
+            <div className="cv-err flex items-center gap-3 text-[13px] px-4 py-3">
+              <span className="w-1.5 h-1.5 rounded-full bg-loss shrink-0" />
+              <span className="cv-ink2">{cd.error ?? 'No candle data for this symbol / interval.'}</span>
               <button className="cv-btn" onClick={cd.reload}>Retry</button>
             </div>
           </div>

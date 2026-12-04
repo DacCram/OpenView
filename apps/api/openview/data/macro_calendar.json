@@ -1,0 +1,365 @@
+{
+ "verifiedAt": "2026-12-04",
+ "events": [
+  {
+   "date": "2026-12-04",
+   "title": "US Nonfarm Payrolls / Employment Situation (Nov 2026)",
+   "region": "US",
+   "kind": "NFP",
+   "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-12-09",
+   "title": "FOMC Rate Decision + Projections (Dec 8-9)",
+   "region": "US",
+   "kind": "FOMC",
+   "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "date": "2026-12-10",
+   "title": "US CPI (Nov 2026)",
+   "region": "US",
+   "kind": "CPI",
+   "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2026-12-17",
+   "title": "BoE MPC Rate Decision",
+   "region": "UK",
+   "kind": "BoE",
+   "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+  },
+  {
+   "date": "2027-01-08",
+   "title": "US Nonfarm Payrolls / Employment Situation (Dec 2026)",
+   "region": "US",
+   "kind": "NFP",
+   "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-01-13",
+   "title": "US CPI (Dec 2026)",
+   "region": "US",
+   "kind": "CPI",
+   "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-01-27",
+   "title": "FOMC Rate Decision (Jan 26-27)",
+   "region": "US",
+   "kind": "FOMC",
+   "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "date": "2027-02-04",
+   "title": "BoE MPC Rate Decision",
+   "region": "UK",
+   "kind": "BoE",
+   "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+  },
+  {
+   "date": "2027-02-05",
+   "title": "US Nonfarm Payrolls / Employment Situation (Jan 2027)",
+   "region": "US",
+   "kind": "NFP",
+   "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-02-11",
+   "title": "US CPI (Jan 2027)",
+   "region": "US",
+   "kind": "CPI",
+   "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-03-05",
+   "title": "US Nonfarm Payrolls / Employment Situation (Feb 2027)",
+   "region": "US",
+   "kind": "NFP",
+   "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-03-10",
+   "title": "US CPI (Feb 2027)",
+   "region": "US",
+   "kind": "CPI",
+   "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-03-17",
+   "title": "FOMC Rate Decision (Mar 16-17)",
+   "region": "US",
+   "kind": "FOMC",
+   "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "date": "2027-03-18",
+   "title": "BoE MPC Rate Decision",
+   "region": "UK",
+   "kind": "BoE",
+   "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+  },
+  {
+   "date": "2027-04-02",
+   "title": "US Nonfarm Payrolls / Employment Situation (Mar 2027)",
+   "region": "US",
+   "kind": "NFP",
+   "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-04-13",
+   "title": "US CPI (Mar 2027)",
+   "region": "US",
+   "kind": "CPI",
+   "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-04-28",
+   "title": "FOMC Rate Decision (Apr 27-28)",
+   "region": "US",
+   "kind": "FOMC",
+   "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "date": "2027-04-29",
+   "title": "BoE MPC Rate Decision",
+   "region": "UK",
+   "kind": "BoE",
+   "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+  },
+  {
+   "date": "2027-05-07",
+   "title": "US Nonfarm Payrolls / Employment Situation (Apr 2027)",
+   "region": "US",
+   "kind": "NFP",
+   "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-05-12",
+   "title": "US CPI (Apr 2027)",
+   "region": "US",
+   "kind": "CPI",
+   "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-06-04",
+   "title": "US Nonfarm Payrolls / Employment Situation (May 2027)",
+   "region": "US",
+   "kind": "NFP",
+   "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-06-09",
+   "title": "FOMC Rate Decision (Jun 8-9)",
+   "region": "US",
+   "kind": "FOMC",
+   "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "date": "2027-06-10",
+   "title": "US CPI (May 2027)",
+   "region": "US",
+   "kind": "CPI",
+   "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-06-17",
+   "title": "BoE MPC Rate Decision",
+   "region": "UK",
+   "kind": "BoE",
+   "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+  },
+  {
+   "date": "2027-07-02",
+   "title": "US Nonfarm Payrolls / Employment Situation (Jun 2027)",
+   "region": "US",
+   "kind": "NFP",
+   "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-07-14",
+   "title": "US CPI (Jun 2027)",
+   "region": "US",
+   "kind": "CPI",
+   "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-07-28",
+   "title": "FOMC Rate Decision (Jul 27-28)",
+   "region": "US",
+   "kind": "FOMC",
+   "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "date": "2027-07-29",
+   "title": "BoE MPC Rate Decision",
+   "region": "UK",
+   "kind": "BoE",
+   "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+  },
+  {
+   "date": "2027-08-06",
+   "title": "US Nonfarm Payrolls / Employment Situation (Jul 2027)",
+   "region": "US",
+   "kind": "NFP",
+   "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-08-11",
+   "title": "US CPI (Jul 2027)",
+   "region": "US",
+   "kind": "CPI",
+   "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-09-03",
+   "title": "US Nonfarm Payrolls / Employment Situation (Aug 2027)",
+   "region": "US",
+   "kind": "NFP",
+   "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-09-14",
+   "title": "US CPI (Aug 2027)",
+   "region": "US",
+   "kind": "CPI",
+   "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-09-15",
+   "title": "FOMC Rate Decision (Sep 14-15)",
+   "region": "US",
+   "kind": "FOMC",
+   "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "date": "2027-09-16",
+   "title": "BoE MPC Rate Decision",
+   "region": "UK",
+   "kind": "BoE",
+   "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+  },
+  {
+   "date": "2027-10-08",
+   "title": "US Nonfarm Payrolls / Employment Situation (Sep 2027)",
+   "region": "US",
+   "kind": "NFP",
+   "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-10-14",
+   "title": "US CPI (Sep 2027)",
+   "region": "US",
+   "kind": "CPI",
+   "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-10-27",
+   "title": "FOMC Rate Decision + Strategy Meeting (Oct 26-27)",
+   "region": "US",
+   "kind": "FOMC",
+   "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "date": "2027-11-04",
+   "title": "BoE MPC Rate Decision",
+   "region": "UK",
+   "kind": "BoE",
+   "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+  },
+  {
+   "date": "2027-11-05",
+   "title": "US Nonfarm Payrolls / Employment Situation (Oct 2027)",
+   "region": "US",
+   "kind": "NFP",
+   "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-11-10",
+   "title": "US CPI (Oct 2027)",
+   "region": "US",
+   "kind": "CPI",
+   "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-11-17",
+   "title": "FOMC Rate Decision (Nov 16-17)",
+   "region": "US",
+   "kind": "FOMC",
+   "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "date": "2027-12-03",
+   "title": "US Nonfarm Payrolls / Employment Situation (Nov 2027)",
+   "region": "US",
+   "kind": "NFP",
+   "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-12-10",
+   "title": "US CPI (Nov 2027)",
+   "region": "US",
+   "kind": "CPI",
+   "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
+   "time": "08:30",
+   "tz": "America/New_York"
+  },
+  {
+   "date": "2027-12-16",
+   "title": "BoE MPC Rate Decision",
+   "region": "UK",
+   "kind": "BoE",
+   "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+  }
+ ]
+}
