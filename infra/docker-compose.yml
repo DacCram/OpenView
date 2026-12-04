@@ -42,7 +42,7 @@ services:
     container_name: openview-cloudflared
     command: tunnel --no-autoupdate run
     environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in ../.env}
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}  # only used with --profile tunnel
     depends_on:
       api:
         condition: service_healthy
