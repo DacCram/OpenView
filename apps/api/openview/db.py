@@ -10,7 +10,7 @@ from typing import Any, Iterable
 
 from .config import settings
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 MIGRATIONS: list[str] = [
     """
@@ -28,6 +28,10 @@ MIGRATIONS: list[str] = [
     CREATE TABLE IF NOT EXISTS presets(
         id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, name TEXT NOT NULL, json TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY, json TEXT NOT NULL);
+    """,
+    # v2: per-symbol chart drawings (DrawingManager.exportJSON() string)
+    """
+    CREATE TABLE IF NOT EXISTS drawings(symbol TEXT PRIMARY KEY, json TEXT NOT NULL, updatedAt INTEGER NOT NULL);
     """,
 ]
 

@@ -38,3 +38,29 @@ Endpoints:
 
 ## Background worker
 Async loop: evaluate active alerts every 60s market hours / 300s off-hours; notify via ntfy/Discord/Telegram if configured; write alert_events; daily screener rebuild.
+
+---
+# v2 — Professional Terminal Overhaul (contracts; source of truth for v2 work)
+
+## New/changed endpoints (camelCase, unix-second timestamps, `stale` on cached, errors `{error,detail}`)
+- `GET /api/drawings/{symbol}` -> `{symbol, json: string|null, updatedAt: number|null}` (`json` = DrawingManager.exportJSON() string). `PUT /api/drawings/{symbol}` body `{json: string}` -> `{ok:true, updatedAt}` (reject >512KB with 413). `DELETE /api/drawings/{symbol}` -> `{ok:true}`. Table `drawings(symbol PK, json TEXT, updatedAt INT)`. Symbols upper-cased.
+- `GET /api/profile/{symbol}` -> `{symbol,name,logo:string|null,sector,industry,exchange,country,weburl,currency,marketCap,ipo,description,source:"finnhub"|"yfinance"}`. Finnhub `/stock/profile2` when key set (cache 7d), else yfinance info fallback (logo null; frontend draws a monogram). Never 500 on missing: return minimal object with nulls.
+- `GET /api/compare?symbols=SPY,QQQ&interval=1d&range=1y` -> `{interval,range,series:[{symbol,name,points:[{t,c}]}],stale}` (max 6 symbols; closes only; client rebases to %).
+- `GET /api/predictions?category=all|macro|finance|crypto|tech|geopolitics&symbol=NVDA&limit=30` -> `{items:PredictionMarket[],updatedAt,stale}`. Sources: Polymarket Gamma + Kalshi public. Cache 2-5 min (SWR). One source failing must not fail the response.
+  - `PredictionMarket {id:"pm:<id>"|"ka:<ticker>", source:"polymarket"|"kalshi", title, category, outcomes:[{label,probability}] (probability 0..1), yesProb:number|null, volume24h:number|null, liquidity:number|null, endDate:number|null, url, slug, tags:string[]}`
+- `GET /api/predictions/{id}/history?window=1d|1w|1m|max` -> `{id,points:[{t,p}],stale}` (Polymarket CLOB `prices-history` on the Yes token; Kalshi: candlesticks best-effort, else empty `points`).
+- `GET /api/bonds` -> `{asOf, curve:[{tenor,current,m1Ago,y1Ago,changeBps}], spreads:{s2s10:{bps,status},s3m10:{bps,status}}, rates:[{symbol,name,price,change,changePct}] (^IRX,^FVX,^TNX,^TYX), etfs:[{symbol,name,price,change,changePct,spark:number[]}] (TLT,IEF,SHY,HYG,LQD), macro:[same shape] (DX-Y.NYB,^VIX,GC=F,CL=F), stale}`.
+  - tenors in order: 1M,3M,6M,1Y,2Y,5Y,10Y,20Y,30Y (percent yields, FRED DGS series: DGS1MO,DGS3MO,DGS6MO,DGS1,DGS2,DGS5,DGS10,DGS20,DGS30; `current` = latest valid FRED row, `m1Ago`/`y1Ago` = nearest on/before date; `changeBps` = vs previous valid row). `status`: bps<0 "Inverted", 0<=bps<25 "Flat", else "Normal". Yahoo intraday yields override `current` for 3M(^IRX),5Y(^FVX),10Y(^TNX),30Y(^TYX) when available.
+- `GET /api/dashboard` unchanged (yieldCurve kept for back-compat). Dashboard card now uses `/api/bonds`.
+- Finnhub (server-side only, key never reaches the client): `/ws` already proxies Finnhub trades for US equities when `FINNHUB_API_KEY` is set (free tier max 50 symbols: cap + LRU). `/api/health.finnhub` true when keyed. `/api/quote/{symbol}` unchanged.
+
+## Frontend routes (v1 routes redirect)
+`/` Dashboard · `/c` (-> last symbol, default AAPL) · `/c/:symbol` Chart · `/s` Screener · `/m` Macro, Bonds & Odds · `/a` Alerts. Redirects: `/charts`->`/c`, `/charts/:symbol`->`/c/:symbol`, `/screener`->`/s`, `/alerts`->`/a`. Unknown -> `/`.
+
+## Frontend shared modules (created by orchestrator; workers import, don't redefine)
+- `src/lib/apiV2.ts` types + fetch helpers for drawings/profile/compare/predictions/bonds.
+- `src/lib/chartStore.ts` external store the Object Tree reads (indicators + drawings registered by the chart; actions are callbacks).
+- `src/components/chart/drawings/index.ts` exports `useDrawings`, `DrawingToolbar`, owned by the drawings worker.
+
+## Design tokens v2
+canvas `#06080C`, panel `#0B0F17`, elevated popover `#111827`; glass border `rgba(255,255,255,.08)` + top specular `inset 0 1px 0 rgba(255,255,255,.06)`; gain `#00E676`, loss `#FF4D5E`, accent `#38E1FF`. Chart page: root `h-screen overflow-hidden`; app top bar 40px; chart toolbar 44px; left drawing toolbar 46px; right icon rail 44px; bottom range bar 32px.

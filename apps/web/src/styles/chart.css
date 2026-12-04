@@ -1,0 +1,125 @@
+/* Chart workspace (v2). Everything is namespaced `cv-` so it cannot leak into other pages. */
+:root {
+  /* defined on :root (not .cv-root) because popovers/tooltips render in portals under <body> */
+  --cv-canvas: #06080C; --cv-panel: #0B0F17; --cv-pop: #111827; --cv-border: rgba(255,255,255,.08);
+  --cv-gain: #00E676; --cv-loss: #FF4D5E; --cv-accent: #38E1FF;
+}
+.cv-root { background: #06080C; color: #E8EEF6; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+.cv-panel { background: var(--cv-panel); }
+.cv-bb { border-bottom: 1px solid var(--cv-border); }
+.cv-bt { border-top: 1px solid var(--cv-border); }
+.cv-br { border-right: 1px solid var(--cv-border); }
+.cv-noscroll { scrollbar-width: none; -ms-overflow-style: none; }
+.cv-noscroll::-webkit-scrollbar { display: none; }
+.cv-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.cv-sep { width: 1px; height: 20px; background: var(--cv-border); flex: none; margin: 0 4px; }
+
+/* ---- icon / toolbar buttons: lift + soft accent glow ---- */
+.cv-tbtn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+  height: 32px; min-width: 32px; padding: 0 8px; border-radius: 10px; border: 1px solid transparent;
+  background: transparent; color: rgba(232,238,246,.72); font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: transform .14s cubic-bezier(.2,.8,.2,1), background .14s, color .14s, box-shadow .14s, border-color .14s;
+  white-space: nowrap; user-select: none;
+}
+.cv-tbtn:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.05); color: #fff; background: rgba(255,255,255,.07);
+  box-shadow: 0 0 0 1px rgba(56,225,255,.28), 0 6px 20px -4px rgba(56,225,255,.28);
+}
+.cv-tbtn:active:not(:disabled) { transform: translateY(0) scale(.97); }
+.cv-tbtn:focus-visible { outline: 2px solid rgba(56,225,255,.6); outline-offset: 1px; }
+.cv-tbtn:disabled { opacity: .32; cursor: not-allowed; }
+.cv-tbtn[data-active='true'] { color: var(--cv-accent); background: rgba(56,225,255,.12); border-color: rgba(56,225,255,.35); }
+.cv-badge {
+  position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9999px;
+  background: var(--cv-accent); color: #031018; font-size: 10px; font-weight: 800; line-height: 16px; text-align: center;
+  box-shadow: 0 0 10px rgba(56,225,255,.5);
+}
+
+/* ---- interval segmented control with sliding highlight ---- */
+.cv-seg { position: relative; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid var(--cv-border); flex: none; }
+.cv-seg-ind {
+  position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: 9px; pointer-events: none;
+  background: rgba(56,225,255,.14); box-shadow: inset 0 0 0 1px rgba(56,225,255,.4), 0 0 16px rgba(56,225,255,.18);
+  transition: transform .26s cubic-bezier(.3,.9,.3,1), width .26s cubic-bezier(.3,.9,.3,1), opacity .15s;
+}
+.cv-seg-btn {
+  position: relative; z-index: 1; height: 26px; padding: 0 9px; border-radius: 9px; border: 0; background: transparent;
+  color: rgba(232,238,246,.62); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: color .14s, transform .14s; white-space: nowrap;
+}
+.cv-seg-btn:hover { color: #fff; transform: translateY(-1px); }
+.cv-seg-btn[data-active='true'] { color: var(--cv-accent); }
+
+/* ---- tooltip ---- */
+.cv-tip {
+  position: fixed; z-index: 1000; pointer-events: none; display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 8px; border-radius: 8px; background: #05070B; border: 1px solid rgba(255,255,255,.12);
+  color: #F2F6FB; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: 0 8px 24px rgba(0,0,0,.55);
+  animation: cv-tip-in .09s ease-out;
+}
+.cv-kbd { padding: 1px 5px; border-radius: 5px; background: rgba(255,255,255,.12); color: rgba(255,255,255,.8); font-size: 10.5px; font-weight: 700; letter-spacing: .02em; }
+@keyframes cv-tip-in { from { opacity: 0; transform: translate(var(--tx,0), calc(var(--ty,0px) + 3px)); } to { opacity: 1; transform: translate(var(--tx,0), var(--ty,0)); } }
+
+/* ---- popovers ---- */
+.cv-pop {
+  position: fixed; z-index: 900; background: var(--cv-pop); border: 1px solid rgba(255,255,255,.10); border-radius: 14px;
+  box-shadow: 0 18px 50px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06); color: #E8EEF6; overflow: auto;
+  animation: cv-pop-in .14s cubic-bezier(.2,.9,.3,1);
+}
+@keyframes cv-pop-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+.cv-pop-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 9px; border: 0; background: transparent; color: rgba(232,238,246,.82); font-size: 13px; text-align: left; cursor: pointer; transition: background .12s, color .12s; }
+.cv-pop-item:hover { background: rgba(255,255,255,.07); color: #fff; }
+.cv-pop-item[data-active='true'] { color: var(--cv-accent); background: rgba(56,225,255,.08); }
+.cv-input {
+  height: 30px; padding: 0 10px; border-radius: 9px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.10);
+  color: #fff; font-size: 13px; outline: none; min-width: 0;
+}
+.cv-input:focus { border-color: rgba(56,225,255,.6); box-shadow: 0 0 0 3px rgba(56,225,255,.12); }
+.cv-label { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: rgba(232,238,246,.42); font-weight: 600; }
+.cv-btn { height: 30px; padding: 0 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.07); color: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background .12s, transform .12s; }
+.cv-btn:hover { background: rgba(255,255,255,.13); transform: translateY(-1px); }
+.cv-btn-accent { color: var(--cv-accent); border-color: rgba(56,225,255,.45); background: rgba(56,225,255,.14); }
+.cv-btn-accent:hover { background: rgba(56,225,255,.24); }
+.cv-switch { position: relative; width: 34px; height: 20px; border-radius: 9999px; background: rgba(255,255,255,.14); border: 0; cursor: pointer; transition: background .15s; flex: none; }
+.cv-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 9999px; background: #fff; transition: transform .15s; }
+.cv-switch[data-on='true'] { background: var(--cv-accent); }
+.cv-switch[data-on='true']::after { transform: translateX(14px); background: #031018; }
+
+/* ---- price flash ---- */
+@keyframes cv-flash-up { from { background: rgba(0,230,118,.38); } to { background: transparent; } }
+@keyframes cv-flash-down { from { background: rgba(255,77,94,.38); } to { background: transparent; } }
+.cv-flash-up { animation: cv-flash-up .6s ease-out; }
+.cv-flash-down { animation: cv-flash-down .6s ease-out; }
+.cv-live-dot { width: 7px; height: 7px; border-radius: 9999px; background: currentColor; box-shadow: 0 0 0 0 currentColor; animation: cv-ring 1.8s infinite; }
+@keyframes cv-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 70%, transparent); } 100% { box-shadow: 0 0 0 7px transparent; } }
+
+/* ---- skeleton shimmer ---- */
+.cv-skel { position: absolute; inset: 0; z-index: 3; overflow: hidden; background: var(--cv-canvas); }
+.cv-skel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(255,255,255,.045) 45%, rgba(56,225,255,.05) 50%, transparent 75%); background-size: 220% 100%; animation: cv-shimmer 1.5s infinite linear; }
+.cv-skel-bar { position: absolute; bottom: 36px; width: 6px; border-radius: 3px; background: rgba(255,255,255,.05); }
+@keyframes cv-shimmer { from { background-position: 200% 0; } to { background-position: -100% 0; } }
+
+/* ---- chart overlays ---- */
+.cv-watermark { position: absolute; inset: 0; z-index: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; font-weight: 800; letter-spacing: -.02em; color: rgba(255,255,255,.05); font-size: clamp(64px, 14vw, 200px); user-select: none; }
+.cv-legend { position: absolute; top: 8px; left: 10px; z-index: 4; max-width: calc(100% - 90px); pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.85); }
+.cv-chip { pointer-events: auto; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 9999px; background: rgba(11,15,23,.82); border: 1px solid rgba(255,255,255,.12); font-size: 11.5px; font-weight: 600; color: #fff; }
+.cv-chip button { border: 0; background: transparent; color: rgba(255,255,255,.55); cursor: pointer; padding: 0 0 0 2px; font-size: 13px; line-height: 1; }
+.cv-chip button:hover { color: #fff; }
+.cv-status { position: absolute; top: 8px; right: 70px; z-index: 5; display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 9999px; font-size: 11px; font-weight: 600; background: rgba(11,15,23,.85); border: 1px solid rgba(255,255,255,.12); }
+
+/* ---- range bar ---- */
+.cv-rbtn { flex: none; height: 24px; padding: 0 9px; border-radius: 8px; border: 0; background: transparent; color: rgba(232,238,246,.6); font-size: 12px; font-weight: 600; cursor: pointer; transition: color .14s, background .14s, transform .14s, box-shadow .14s; }
+.cv-rbtn:hover { color: #fff; background: rgba(255,255,255,.07); transform: translateY(-1px); box-shadow: 0 0 0 1px rgba(56,225,255,.25); }
+.cv-rbtn[data-active='true'] { color: var(--cv-accent); background: rgba(56,225,255,.12); box-shadow: 0 0 0 1px rgba(56,225,255,.35); }
+
+/* ---- split panes ---- */
+.cv-pane-head { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; background: var(--cv-panel); border-bottom: 1px solid var(--cv-border); flex: none; }
+.cv-select { height: 24px; padding: 0 8px; border-radius: 8px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); color: #fff; font-size: 12px; font-weight: 600; outline: none; }
+.cv-select option { background: #111827; }
+.cv-pane-active { box-shadow: inset 0 0 0 1px rgba(56,225,255,.28); }
+
+@media (max-width: 767px) {
+  .cv-pane-head .cv-label { display: none; }
+  .cv-status { right: 8px; top: auto; bottom: 8px; }
+  .cv-legend { max-width: calc(100% - 82px); } /* leave the price-axis gutter free; rows wrap */
+}

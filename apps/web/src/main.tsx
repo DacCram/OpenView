@@ -1,13 +1,19 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import './index.css'
-import { AppProvider } from './lib/AppContext'
+import { AppProvider, LAST_SYMBOL_KEY } from './lib/AppContext'
 import { Layout } from './components/Layout'
 import { Dashboard } from './pages/Dashboard'
-import { Charts } from './pages/Charts'
+import { Chart } from './pages/Chart'
+import { Macro } from './pages/Macro'
 import { Screener } from './pages/Screener'
 import { Alerts } from './pages/Alerts'
+
+const lastSymbol = (): string => { try { return localStorage.getItem(LAST_SYMBOL_KEY) || 'AAPL' } catch { return 'AAPL' } }
+
+function ChartIndex() { return <Navigate to={`/c/${encodeURIComponent(lastSymbol())}`} replace /> }
+function LegacyChart() { const { symbol } = useParams(); return <Navigate to={`/c/${encodeURIComponent(symbol ?? lastSymbol())}`} replace /> }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -16,10 +22,15 @@ createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Dashboard />} />
-            <Route path="charts" element={<Charts />} />
-            <Route path="charts/:symbol" element={<Charts />} />
-            <Route path="screener" element={<Screener />} />
-            <Route path="alerts" element={<Alerts />} />
+            <Route path="c" element={<ChartIndex />} />
+            <Route path="c/:symbol" element={<Chart />} />
+            <Route path="s" element={<Screener />} />
+            <Route path="m" element={<Macro />} />
+            <Route path="a" element={<Alerts />} />
+            <Route path="charts" element={<ChartIndex />} />
+            <Route path="charts/:symbol" element={<LegacyChart />} />
+            <Route path="screener" element={<Navigate to="/s" replace />} />
+            <Route path="alerts" element={<Navigate to="/a" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

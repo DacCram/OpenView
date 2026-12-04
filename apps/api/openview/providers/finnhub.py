@@ -1,41 +1,113 @@
-"""Optional Finnhub websocket for US equity ticks."""
+"""Optional Finnhub: websocket trade stream for US equities + /stock/profile2 company profile.
+
+The API key never leaves the server and is never logged: the websocket token goes in the connect URL (required by
+Finnhub) so every log/exception string that might contain it is passed through `redact()`; REST calls use the
+`X-Finnhub-Token` header instead of a query parameter.
+"""
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-from typing import Awaitable, Callable
+import re
+import json
+import time
+from typing import Any, Awaitable, Callable
 
+import httpx
 import websockets
 
-from ..config import settings
+from ..config import redact, settings
 
 log = logging.getLogger("openview.finnhub")
+# websockets logs the request line (including ?token=) at DEBUG; keep its wire logger quiet.
+_wire_log = logging.getLogger("openview.finnhub.wire")
+_wire_log.setLevel(logging.WARNING)
+
 TickCb = Callable[[str, float, int, float | None], Awaitable[None]]
 
+WS_URL = "wss://ws.finnhub.io"
+PROFILE_URL = "https://finnhub.io/api/v1/stock/profile2"
+MAX_SYMBOLS = 50  # Finnhub free tier websocket cap
 
+# Plain US tickers incl. share classes (BRK-B / BRK.B). Excludes indices (^), futures (=F), FX (=X), crypto (-USD)
+# and Yahoo exchange-suffixed foreign tickers (.NS, .L, ...), none of which the free tier streams/profiles.
+US_EQUITY_RE = re.compile(r"^[A-Z]{1,5}(?:[-.][A-Z])?$")
+_RATE_LIMIT_RE = re.compile(r"429|rate|limit|too many", re.I)
+
+
+def is_us_equity(symbol: str) -> bool:
+    return bool(US_EQUITY_RE.match(symbol.upper()))
+
+
+def to_finnhub_symbol(symbol: str) -> str:
+    """Yahoo style share-class symbols (BRK-B) -> Finnhub style (BRK.B)."""
+    s = symbol.upper()
+    return re.sub(r"^([A-Z]{1,5})-([A-Z])$", r"\1.\2", s)
+
+
+def from_finnhub_symbol(symbol: str) -> str:
+    return re.sub(r"^([A-Z]{1,5})\.([A-Z])$", r"\1-\2", symbol.upper())
+
+
+class FinnhubError(Exception):
+    """Sanitized error (message never contains the API key)."""
+
+    def __init__(self, detail: str, status: int | None = None):
+        super().__init__(redact(detail))
+        self.status = status
+
+
+# ---------------------------------------------------------------- websocket
 class FinnhubStream:
     def __init__(self, on_tick: TickCb):
         self.on_tick = on_tick
-        self.symbols: set[str] = set()
+        self.symbols: set[str] = set()  # active subscriptions (client-side symbols, e.g. BRK-B), <= MAX_SYMBOLS
+        self.max_symbols = MAX_SYMBOLS
+        self._lru: dict[str, None] = {}  # every wanted symbol, oldest request first; newest win when over the cap
+        self.dropped: set[str] = set()  # wanted but over the cap right now
         self._ws = None
         self._task: asyncio.Task | None = None
+        self._healthy = False  # received a non-error frame on the current connection
+        self._rate_limited = False
+        self._last_error_log = 0.0
+        self.last_error: str | None = None
 
     @property
     def enabled(self) -> bool:
         return bool(settings.finnhub_api_key)
 
+    @property
+    def status(self) -> str:
+        if not self.enabled:
+            return "disabled"
+        return "connected" if self._ws is not None else "disconnected"
+
+    def _plan(self, wanted: set[str]) -> set[str]:
+        """Refcount/LRU: drop symbols nobody wants, append new ones as newest, keep the newest `max_symbols`."""
+        for s in [s for s in self._lru if s not in wanted]:
+            del self._lru[s]
+        for s in sorted(wanted):
+            self._lru.setdefault(s, None)
+        order = list(self._lru)
+        active = set(order[-self.max_symbols:]) if self.max_symbols > 0 else set()
+        self.dropped = set(order) - active
+        if self.dropped:
+            log.warning("finnhub: %d symbols over the %d symbol cap are not streamed", len(self.dropped), self.max_symbols)
+        return active
+
     async def set_symbols(self, symbols: set[str]) -> None:
         if not self.enabled:
             return
         old = self.symbols
-        self.symbols = set(symbols)
+        self.symbols = self._plan({s.upper() for s in symbols})
         if self._ws is not None:
             try:
-                for s in self.symbols - old:
-                    await self._ws.send(json.dumps({"type": "subscribe", "symbol": s}))
-                for s in old - self.symbols:
-                    await self._ws.send(json.dumps({"type": "unsubscribe", "symbol": s}))
+                for s in sorted(self.symbols - old):
+                    await self._ws.send(json.dumps({"type": "subscribe", "symbol": to_finnhub_symbol(s)}))
+                for s in sorted(old - self.symbols):
+                    await self._ws.send(json.dumps({"type": "unsubscribe", "symbol": to_finnhub_symbol(s)}))
+                if not self.symbols:
+                    await self._ws.close()  # nobody wants anything: let _run exit
             except Exception:  # noqa: BLE001
                 pass
         if self.symbols and (self._task is None or self._task.done()):
@@ -44,22 +116,43 @@ class FinnhubStream:
     async def _run(self) -> None:
         backoff = 1
         while self.symbols:
+            self._healthy = False
             try:
-                async with websockets.connect(f"wss://ws.finnhub.io?token={settings.finnhub_api_key}") as ws:
+                async with websockets.connect(
+                    f"{WS_URL}?token={settings.finnhub_api_key}", open_timeout=10, logger=_wire_log
+                ) as ws:
                     self._ws = ws
-                    backoff = 1
-                    for s in self.symbols:
-                        await ws.send(json.dumps({"type": "subscribe", "symbol": s}))
+                    for s in sorted(self.symbols):
+                        await ws.send(json.dumps({"type": "subscribe", "symbol": to_finnhub_symbol(s)}))
                     async for raw in ws:
                         await self._handle(raw)
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # noqa: BLE001
-                log.warning("finnhub ws error: %s", e)
+                status = getattr(getattr(e, "response", None), "status_code", None)
+                if status == 429:
+                    self._rate_limited = True
+                self.last_error = redact(f"{type(e).__name__}: {e}")
+                log.warning("finnhub ws error: %s", self.last_error)
             finally:
                 self._ws = None
-            await asyncio.sleep(min(backoff, 30))
+            if self._healthy:
+                backoff = 1  # a working connection dropped: retry quickly, but only once it actually worked
+            delay = min(backoff, 30)
+            if self._rate_limited:
+                delay, self._rate_limited = max(delay, 60), False
+            await asyncio.sleep(delay)
             backoff *= 2
+
+    def _log_error_frame(self, msg: Any) -> None:
+        text = redact(str(msg))[:200]
+        self.last_error = text
+        if _RATE_LIMIT_RE.search(text):
+            self._rate_limited = True
+        mono = time.monotonic()
+        if mono - self._last_error_log > 30:  # frames can repeat per message; don't flood the log
+            self._last_error_log = mono
+            log.warning("finnhub ws error frame: %s", text)
 
     async def _handle(self, raw: str | bytes) -> None:
         """Parse one frame; malformed frames/ticks are skipped instead of dropping the connection."""
@@ -67,11 +160,21 @@ class FinnhubStream:
             msg = json.loads(raw)
         except ValueError:
             return
-        if not isinstance(msg, dict) or msg.get("type") != "trade" or not isinstance(msg.get("data"), list):
-            return  # ping / error / unknown frames
+        if not isinstance(msg, dict):
+            return
+        kind = msg.get("type")
+        if kind == "error":
+            self._log_error_frame(msg.get("msg"))
+            return
+        if kind == "ping":
+            self._healthy = True
+            return
+        if kind != "trade" or not isinstance(msg.get("data"), list):
+            return  # unknown frames
+        self._healthy = True
         for t in msg["data"]:
             try:
-                tick = (str(t["s"]), float(t["p"]), int(t["t"] / 1000), t.get("v"))
+                tick = (from_finnhub_symbol(str(t["s"])), float(t["p"]), int(t["t"] / 1000), t.get("v"))
             except (KeyError, TypeError, ValueError, AttributeError):
                 continue
             try:
@@ -81,5 +184,53 @@ class FinnhubStream:
 
     async def stop(self) -> None:
         self.symbols = set()
+        self._lru.clear()
+        self.dropped = set()
         if self._task:
             self._task.cancel()
+
+
+# ---------------------------------------------------------------- REST: company profile
+def map_profile(symbol: str, d: dict[str, Any]) -> dict[str, Any]:
+    """Finnhub profile2 -> OpenView profile fields (marketCapitalization is in millions of the listing currency)."""
+    cap = d.get("marketCapitalization")
+    try:
+        cap = float(cap) * 1_000_000 if cap not in (None, "") else None
+    except (TypeError, ValueError):
+        cap = None
+
+    def s(k: str) -> str | None:
+        v = d.get(k)
+        return str(v) if v not in (None, "") else None
+
+    return {
+        "symbol": symbol.upper(), "name": s("name"), "logo": s("logo"), "industry": s("finnhubIndustry"),
+        "exchange": s("exchange"), "country": s("country"), "weburl": s("weburl"), "currency": s("currency"),
+        "marketCap": cap, "ipo": s("ipo"),
+    }
+
+
+async def fetch_profile(symbol: str) -> dict[str, Any] | None:
+    """Mapped profile fields, or None when Finnhub has no data for the symbol / no key / unsupported symbol.
+    Raises FinnhubError on transport or HTTP failure (429, 5xx, ...)."""
+    key = settings.finnhub_api_key
+    if not key or not is_us_equity(symbol):
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            r = await c.get(PROFILE_URL, params={"symbol": to_finnhub_symbol(symbol)}, headers={"X-Finnhub-Token": key})
+    except httpx.HTTPError as e:
+        raise FinnhubError(f"profile request failed: {type(e).__name__}") from None
+    if r.status_code in (401, 403, 404):
+        if r.status_code == 401:
+            raise FinnhubError("profile: invalid API key", 401)
+        return None  # symbol/plan not covered
+    if r.status_code != 200:
+        raise FinnhubError(f"profile: HTTP {r.status_code}", r.status_code)
+    try:
+        data = r.json()
+    except ValueError:
+        raise FinnhubError("profile: invalid JSON") from None
+    if not isinstance(data, dict) or not data.get("name"):
+        return None  # Finnhub answers {} for unknown symbols
+    return map_profile(symbol, data)

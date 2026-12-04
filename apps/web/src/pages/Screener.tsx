@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, type Preset, type ScreenerRow } from '../lib/api'
 import { useApp } from '../lib/AppContext'
-import { useApi } from '../lib/hooks'
+import { useApi, useLocalStorage } from '../lib/hooks'
 import { fmtCompact, fmtNum, fmtPrice, fmtPct, dirClass, timeAgo } from '../lib/format'
 import { Avatar, Card, ErrorNote, Skeleton } from '../components/ui'
 
@@ -76,6 +76,7 @@ export function Screener() {
   const [sort, setSort] = useState<{ key: keyof ScreenerRow; dir: 1 | -1 }>({ key: 'marketCap', dir: -1 })
   const [newSym, setNewSym] = useState('')
   const [presetName, setPresetName] = useState('')
+  const [showF, setShowF] = useLocalStorage<boolean>('ov.scr.filters', true)
   const set = (p: Partial<Filters>) => setF((x) => ({ ...x, ...p }))
 
   const rows = scr.data?.rows ?? []
@@ -96,19 +97,20 @@ export function Screener() {
     try { await fn(); pushToast({ title: ok, body: '', tone: 'gain' }) } catch (e) { pushToast({ title: 'Request failed', body: e instanceof Error ? e.message : 'error', tone: 'loss' }) }
   }
   const header = (k: keyof ScreenerRow, label: string, left = false) => (
-    <th key={k} onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : -1 }))} className={`px-3 py-2 label cursor-pointer select-none whitespace-nowrap hover:text-white/80 ${left ? 'text-left sticky left-0 z-[2] bg-[#0e131b] rounded-l-2xl' : 'text-right'} ${k === LAST_KEY ? 'pr-5' : ''}`}>
+    <th key={k} onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : -1 }))} className={`px-2 py-2 label cursor-pointer select-none whitespace-nowrap hover:text-white/80 sticky top-0 bg-panel border-b border-white/[.07] ${left ? 'text-left left-0 z-[5]' : 'text-right z-[3]'} ${k === LAST_KEY ? 'pr-3' : ''}`}>
       {label}{sort.key === k ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}
     </th>
   )
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card title="Filters" right={<div className="flex gap-2 items-center"><span className="text-[12px] text-white/40">{scr.data?.updatedAt ? `Updated ${timeAgo(scr.data.updatedAt)}` : ''}{scr.data?.stale ? ' · stale' : ''}</span><button className="btn" onClick={() => setF(EMPTY)}>Reset</button><button className="btn" onClick={() => act(() => api('/api/screener/refresh', { method: 'POST' }).then(() => setTimeout(scr.reload, 4000)), 'Rebuild started')}>Rebuild</button></div>}>
-        <div className="flex flex-wrap gap-1.5 mb-4">
+    <div className="flex flex-col gap-3 md:h-full md:min-h-0">
+      <Card title="Filters" className="shrink-0" right={<div className="flex gap-2 items-center"><button className="btn !py-1" onClick={() => setShowF(!showF)} aria-expanded={showF}>{showF ? 'Hide' : 'Show'}</button><span className="text-[12px] text-white/40">{scr.data?.updatedAt ? `Updated ${timeAgo(scr.data.updatedAt)}` : ''}{scr.data?.stale ? ' · stale' : ''}</span><button className="btn" onClick={() => setF(EMPTY)}>Reset</button><button className="btn" onClick={() => act(() => api('/api/screener/refresh', { method: 'POST' }).then(() => setTimeout(scr.reload, 4000)), 'Rebuild started')}>Rebuild</button></div>}>
+        {showF && <>
+        <div className="flex flex-wrap gap-1 mb-3">
           <button className={`pill ${!f.sectors.length ? 'pill-active' : ''}`} onClick={() => set({ sectors: [] })}>All sectors</button>
           {sectors.map((s) => <button key={s} className={`pill ${f.sectors.includes(s) ? 'pill-active' : ''}`} onClick={() => set({ sectors: f.sectors.includes(s) ? f.sectors.filter((x) => x !== s) : [...f.sectors, s] })}>{s}</button>)}
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-9 gap-2.5">
           <NumPair label="Market cap ($B)" a={f.capMin} b={f.capMax} onA={(v) => set({ capMin: v })} onB={(v) => set({ capMax: v })} />
           <NumPair label="Change %" a={f.chgMin} b={f.chgMax} onA={(v) => set({ chgMin: v })} onB={(v) => set({ chgMax: v })} />
           <NumPair label="P/E" a={f.peMin} b={f.peMax} onA={(v) => set({ peMin: v })} onB={(v) => set({ peMax: v })} />
@@ -119,7 +121,7 @@ export function Screener() {
           <div><div className="label mb-1">Rel volume ≥</div><input className="input w-full num" placeholder="e.g. 1.5" value={f.relVolMin} onChange={(e) => set({ relVolMin: e.target.value })} /></div>
           <div><div className="label mb-1">Within % of 52W high</div><input className="input w-full num" placeholder="e.g. 10" value={f.fromHighMax} onChange={(e) => set({ fromHighMax: e.target.value })} /></div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 mt-4">
+        <div className="flex flex-wrap items-center gap-2 mt-3">
           <span className="label mr-1">Presets</span>
           {presetList.map((p) => (
             <span key={p.id} className="glass-pill inline-flex items-center pl-3 pr-1 py-0.5 text-[12px]">
@@ -135,20 +137,21 @@ export function Screener() {
             <input className="input !py-1 w-32" placeholder="Add ticker" value={newSym} onChange={(e) => setNewSym(e.target.value)} /><button className="btn !py-1" type="submit">Add</button>
           </form>
         </div>
+        </>}
       </Card>
 
-      <section className="glass-card p-2 md:p-4">
-        <div className="text-[12px] text-white/40 px-3 pb-2">{shown.length} of {rows.length} stocks</div>
-        {scr.loading && !scr.data ? <Skeleton className="h-96" /> : scr.error && !scr.data ? <ErrorNote msg={scr.error} onRetry={scr.reload} /> : rows.length === 0 ? <div className="p-6 text-[13px] text-white/45">The screener snapshot is still building. Try again in a minute.</div> : (
-          <div className="overflow-x-auto scroll-thin pb-2">
-            <table className="w-full min-w-[1180px] text-[13px] border-separate border-spacing-0">
-              <colgroup><col style={{ width: 210 }} />{COLS.map((c) => <col key={c.key} style={{ width: c.key === LAST_KEY ? 150 : 88 }} />)}</colgroup>
+      <section className="panel flex flex-col md:flex-1 md:min-h-0 min-h-[260px] overflow-hidden">
+        <div className="text-[11.5px] text-white/40 px-3 py-1.5 border-b border-white/[.06] shrink-0">{shown.length} of {rows.length} stocks</div>
+        {scr.loading && !scr.data ? <div className="p-3 flex flex-col gap-2">{Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="h-9" />)}</div> : scr.error && !scr.data ? <ErrorNote msg={scr.error} onRetry={scr.reload} /> : rows.length === 0 ? <div className="p-6 text-[13px] text-white/45">The screener snapshot is still building. Try again in a minute.</div> : (
+          <div className="flex-1 min-h-0 overflow-auto max-h-[70vh] md:max-h-none">
+            <table className="w-full min-w-[1030px] text-[12.5px] border-separate border-spacing-0">
+              <colgroup><col style={{ width: 160 }} />{COLS.map((c) => <col key={c.key} style={{ width: c.key === LAST_KEY ? 138 : 82 }} />)}</colgroup>
               <thead><tr>{header('symbol', 'Symbol', true)}{COLS.map((c) => header(c.key, c.label))}</tr></thead>
               <tbody>
                 {shown.slice(0, 500).map((r) => (
-                  <tr key={r.symbol} onClick={() => nav(`/charts/${encodeURIComponent(r.symbol)}`)} className="group cursor-pointer hover:bg-white/5">
-                    <td className="px-3 py-2 sticky left-0 z-[1] bg-[#0e131b] group-hover:bg-[#1a212c] rounded-l-2xl"><div className="flex items-center gap-2.5"><Avatar symbol={r.symbol} size={28} /><div><div className="font-semibold">{r.symbol}</div><div className="text-[11px] text-white/40 max-w-[140px] truncate">{r.name}</div></div></div></td>
-                    {COLS.map((c, i) => <td key={c.key} className={`px-3 py-2 text-right num whitespace-nowrap ${c.color ? dirClass(r[c.key] as number | null) : ''} ${i === COLS.length - 1 ? 'rounded-r-2xl pr-5' : ''}`}>{c.fmt(r)}</td>)}
+                  <tr key={r.symbol} onClick={() => nav(`/c/${encodeURIComponent(r.symbol)}`)} className="group cursor-pointer row-hover">
+                    <td className="px-2 py-1.5 sticky left-0 z-[1] bg-panel group-hover:bg-[#151b27] transition-colors border-b border-white/[.04]"><div className="flex items-center gap-2.5"><Avatar symbol={r.symbol} size={26} /><div><div className="font-semibold">{r.symbol}</div><div className="text-[11px] text-white/40 max-w-[110px] truncate">{r.name}</div></div></div></td>
+                    {COLS.map((c, i) => <td key={c.key} className={`px-2 py-1.5 text-right num whitespace-nowrap border-b border-white/[.04] ${c.color ? dirClass(r[c.key] as number | null) : ''} ${i === COLS.length - 1 ? 'pr-3' : ''}`}>{c.fmt(r)}</td>)}
                   </tr>
                 ))}
                 {shown.length === 0 && <tr><td colSpan={COLS.length + 1} className="p-6 text-center text-white/40">No stocks match these filters.</td></tr>}

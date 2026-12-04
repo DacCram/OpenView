@@ -14,7 +14,7 @@ from . import __version__, alerts
 from .cache import UpstreamError
 from .config import settings
 from .db import get_db
-from .routers import alerts as alerts_router, market, screener, watchlist
+from .routers import alerts as alerts_router, macro, market, screener, terminal, watchlist
 from .ws import hub
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -60,7 +60,7 @@ async def unhandled(_: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"error": "internal_error", "detail": f"{type(exc).__name__}: {exc}"}, status_code=500)
 
 
-for r in (market.router, watchlist.router, screener.router, alerts_router.router):
+for r in (market.router, watchlist.router, screener.router, alerts_router.router, macro.router, terminal.router):
     app.include_router(r, prefix="/api")
 
 

@@ -11,6 +11,7 @@ from ..cache import UpstreamError, swr
 from ..config import settings
 from ..db import get_db, now
 from ..providers import edgar, news as news_provider, yahoo
+from ..ws import hub
 
 router = APIRouter()
 
@@ -35,7 +36,8 @@ async def health() -> dict[str, Any]:
     except Exception:  # noqa: BLE001
         ok = False
     return {"status": "ok", "version": __version__, "time": now(), "db": ok,
-            "finnhub": bool(settings.finnhub_api_key), "notifiers": settings.notifiers}
+            "finnhub": bool(settings.finnhub_api_key), "finnhubWs": hub.finnhub.status,
+            "notifiers": settings.notifiers}
 
 
 @router.get("/quotes")

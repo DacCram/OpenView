@@ -1,0 +1,62 @@
+/* Macro / Bonds / Odds / Dashboard — self-contained (does not rely on shell utility classes). */
+.mv-panel {
+  background: #0B0F17;
+  border: 1px solid rgba(255, 255, 255, .08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+  border-radius: 16px;
+  min-width: 0;
+}
+.mv-lift { transition: transform .18s ease, border-color .18s ease, background-color .18s ease; }
+.mv-lift:hover { transform: translateY(-1px); border-color: rgba(255, 255, 255, .16); background-color: #0E1420; }
+.mv-pop {
+  background: #111827; border: 1px solid rgba(255, 255, 255, .10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 10px 30px rgba(0, 0, 0, .5);
+  border-radius: 10px;
+}
+.mv-skel {
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, .085), rgba(255, 255, 255, .035));
+  background-size: 200% 100%; animation: mv-shimmer 1.4s infinite;
+}
+@keyframes mv-shimmer { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+
+.mv-label { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: rgba(255, 255, 255, .42); font-weight: 600; }
+.mv-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.mv-scroll { overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .16) transparent; }
+.mv-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.mv-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .14); border-radius: 9999px; }
+
+.mv-chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 9999px; padding: 1px 8px; font-size: 10.5px; line-height: 16px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+.mv-btn {
+  display: inline-flex; align-items: center; gap: 6px; border-radius: 9999px; padding: 4px 12px; font-size: 12px; font-weight: 600;
+  color: rgba(255, 255, 255, .85); background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .10); cursor: pointer; transition: background .15s;
+}
+.mv-btn:hover { background: rgba(255, 255, 255, .12); }
+.mv-input {
+  border-radius: 9999px; padding: 6px 14px; font-size: 12.5px; color: #fff; outline: none; min-width: 0;
+  background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .09);
+}
+.mv-input::placeholder { color: rgba(255, 255, 255, .35); }
+.mv-input:focus { border-color: rgba(56, 225, 255, .55); }
+
+/* segmented control with sliding active pill */
+.mv-seg { position: relative; display: inline-flex; padding: 2px; border-radius: 9999px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08); max-width: 100%; }
+.mv-seg-ind { position: absolute; top: 2px; bottom: 2px; border-radius: 9999px; background: rgba(56, 225, 255, .16); box-shadow: inset 0 0 0 1px rgba(56, 225, 255, .4); transition: left .25s cubic-bezier(.3, .8, .3, 1), width .25s cubic-bezier(.3, .8, .3, 1); pointer-events: none; }
+.mv-seg-btn { position: relative; z-index: 1; padding: 3px 11px; font-size: 12px; font-weight: 600; border-radius: 9999px; color: rgba(255, 255, 255, .55); cursor: pointer; white-space: nowrap; transition: color .15s; background: none; border: 0; }
+.mv-seg-btn:hover { color: rgba(255, 255, 255, .9); }
+.mv-seg-btn[aria-pressed='true'] { color: #38E1FF; }
+
+/* probability bars + curve drawing animate on mount */
+.mv-bar-fill { transition: width .9s cubic-bezier(.2, .8, .2, 1); }
+.mv-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: mv-draw 1.1s cubic-bezier(.3, .7, .2, 1) forwards; }
+@keyframes mv-draw { to { stroke-dashoffset: 0; } }
+.mv-fade { animation: mv-fade .6s ease .25s both; }
+@keyframes mv-fade { from { opacity: 0 } to { opacity: 1 } }
+.mv-expand { animation: mv-expand .22s ease both; }
+@keyframes mv-expand { from { opacity: 0; transform: translateY(-4px) } to { opacity: 1; transform: none } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mv-bar-fill, .mv-seg-ind, .mv-lift { transition: none !important; }
+  .mv-draw { animation: none !important; stroke-dashoffset: 0 !important; }
+  .mv-fade, .mv-expand, .mv-skel { animation: none !important; }
+}

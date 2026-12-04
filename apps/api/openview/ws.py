@@ -9,7 +9,7 @@ import time
 import websockets
 from fastapi import WebSocket, WebSocketDisconnect
 
-from .providers.finnhub import FinnhubStream
+from .providers.finnhub import FinnhubStream, is_us_equity
 
 log = logging.getLogger("openview.ws")
 
@@ -20,8 +20,17 @@ BINANCE_URLS = [
 ]
 
 
+MAX_CLIENT_SYMBOLS = 200
+
+
 def is_crypto(symbol: str) -> bool:
     return symbol.upper().endswith("-USD")
+
+
+def is_finnhub_streamable(symbol: str) -> bool:
+    """Only plain US equities/ETFs stream via Finnhub; crypto goes via Binance and indices (^), futures (=F),
+    FX (=X) and foreign exchange suffixes are not streamed at all (the client polls)."""
+    return not is_crypto(symbol) and is_us_equity(symbol)
 
 
 def to_binance(symbol: str) -> str:
@@ -89,11 +98,13 @@ class Hub:
         self._last_sent: dict[tuple[int, str], float] = {}
         self.binance = BinanceStream(self.publish_tick)
         self.finnhub = FinnhubStream(self.publish_tick)
+        self._sync_lock = asyncio.Lock()
 
     async def _sync_upstream(self) -> None:
-        wanted = set().union(*self.clients.values()) if self.clients else set()
-        await self.binance.set_symbols({s for s in wanted if is_crypto(s)})
-        await self.finnhub.set_symbols({s for s in wanted if not is_crypto(s) and not s.startswith("^")})
+        async with self._sync_lock:
+            wanted = set().union(*self.clients.values()) if self.clients else set()
+            await self.binance.set_symbols({s for s in wanted if is_crypto(s)})
+            await self.finnhub.set_symbols({s for s in wanted if is_finnhub_streamable(s)})
 
     async def publish_tick(self, symbol: str, price: float, ts: int, volume: float | None = None) -> None:
         msg = {"type": "tick", "symbol": symbol, "price": price, "ts": ts}
@@ -128,21 +139,29 @@ class Hub:
             while True:
                 try:
                     msg = json.loads(await ws.receive_text())
-                except ValueError:
-                    continue
-                op = msg.get("op")
-                syms = {str(s).upper() for s in msg.get("symbols", []) if s}
+                    op = msg.get("op")
+                    raw_syms = msg.get("symbols", [])
+                    syms = {str(s).strip().upper()[:20] for s in raw_syms if s}
+                except (ValueError, AttributeError, TypeError):
+                    continue  # malformed frame: ignore, keep the connection
+                mine = self.clients.get(ws)
+                if mine is None:  # dropped after a failed send
+                    break
                 if op == "subscribe":
-                    self.clients[ws] |= syms
+                    if len(mine | syms) > MAX_CLIENT_SYMBOLS:
+                        syms = set(sorted(syms)[: max(0, MAX_CLIENT_SYMBOLS - len(mine))])
+                    mine |= syms
                 elif op == "unsubscribe":
-                    self.clients[ws] -= syms
+                    mine -= syms
                 else:
                     continue
                 await self._sync_upstream()
-        except WebSocketDisconnect:
+        except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
             self.clients.pop(ws, None)
+            for k in [k for k in self._last_sent if k[0] == id(ws)]:
+                del self._last_sent[k]
             await self._sync_upstream()
 
     async def stop(self) -> None:

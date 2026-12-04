@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import logging
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -69,3 +71,38 @@ class Settings:
 
 
 settings = Settings()
+
+
+_TOKEN_RE = re.compile(r"(token=|apikey=|api_key=|X-Finnhub-Token['\": ]+)[^&\s'\"]+", re.I)
+
+
+def redact(text: str) -> str:
+    """Strip the Finnhub key (and any token=... query value) from a string before it is logged or returned."""
+    key = settings.finnhub_api_key
+    if key:
+        text = text.replace(key, "***")
+    return _TOKEN_RE.sub(lambda m: m.group(1) + "***", text)
+
+
+def install_log_redaction() -> None:
+    """Wrap the log record factory so no log line from any library (httpx, websockets, ...) can carry the key."""
+    old = logging.getLogRecordFactory()
+    if getattr(old, "_openview_redacting", False):
+        return
+
+    def factory(*args, **kwargs):  # type: ignore[no-untyped-def]
+        rec = old(*args, **kwargs)
+        try:
+            msg = rec.getMessage()
+            red = redact(msg)
+            if red != msg:
+                rec.msg, rec.args = red, ()
+        except Exception:  # noqa: BLE001
+            pass
+        return rec
+
+    factory._openview_redacting = True  # type: ignore[attr-defined]
+    logging.setLogRecordFactory(factory)
+
+
+install_log_redaction()

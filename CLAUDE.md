@@ -22,3 +22,9 @@ Must work with ZERO API keys (yfinance + RSS + Binance WS + SEC EDGAR). Keys in 
 - radii: cards 24–28px, controls `rounded-full`, avatars circular monograms.
 - gain `#00E676`, loss `#FF4D5E`, accent cyan `#38E1FF`. Font Inter (UI), prices/deltas/volumes `font-variant-numeric: tabular-nums` + mono.
 - Desktop multi-panel; mobile collapses right rail into a bottom sheet/tab.
+
+## v2 additions
+- Read `ARCHITECTURE.md` "v2" section: new endpoints, routes, shared modules. Short routes: `/c/:symbol`, `/s`, `/m`, `/a` (old routes redirect).
+- **Secrets:** `FINNHUB_API_KEY` lives only in gitignored `.env` (local) and `infra/.env` (VM). NEVER print it, put it in `VITE_*`, tests, fixtures, docs or commits. Load it only through `config.settings`.
+- Drawings: `lightweight-charts-drawing` `DrawingManager` (see its `skills/` and `dist/index.d.ts`). Persist `exportJSON()` per symbol in localStorage (`ov.drawings.<SYMBOL>`) and `PUT /api/drawings/{symbol}` (debounced).
+- Chart page is full-viewport (`h-screen overflow-hidden`); no outer gutters.

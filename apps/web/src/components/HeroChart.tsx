@@ -11,10 +11,11 @@ export function HeroChart({ candles, intraday }: { candles: Candle[]; intraday: 
     if (!el.current) return
     const c = createChart(el.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: 'rgba(232,238,246,.5)', fontFamily: 'Inter', attributionLogo: false },
+      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: 'rgba(232,238,246,.5)', fontFamily: 'Inter', fontSize: 11, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(255,255,255,.04)' } },
-      rightPriceScale: { borderVisible: false },
-      timeScale: { borderVisible: false },
+      // top margin keeps the highest price-axis label from being clipped by the container edge
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.06 } },
+      timeScale: { borderVisible: false, rightOffset: 2 },
       crosshair: { mode: CrosshairMode.Magnet },
       handleScale: false, handleScroll: false,
     })
@@ -34,5 +35,6 @@ export function HeroChart({ candles, intraday }: { candles: Candle[]; intraday: 
     chart.current?.timeScale().fitContent()
   }, [candles, intraday])
 
-  return <div ref={el} className="w-full h-full" />
+  // padding gives the axis labels breathing room at the top/bottom of the container
+  return <div className="w-full h-full pt-2 pb-1"><div ref={el} className="w-full h-full" /></div>
 }

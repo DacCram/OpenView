@@ -5,6 +5,9 @@ import { subscribeAlerts, subscribeTicks } from './ws'
 import { fmtPrice } from './format'
 import { useSyncStatus } from './status'
 
+export const LAST_SYMBOL_KEY = 'ov.lastSymbol'
+export type PanelId = 'watchlist' | 'fundamentals' | 'news' | 'odds' | 'alerts' | 'tree'
+export const PANEL_IDS: PanelId[] = ['watchlist', 'fundamentals', 'news', 'odds', 'alerts', 'tree']
 export interface Toast { id: number; title: string; body: string; tone: 'info' | 'gain' | 'loss' }
 interface Ctx {
   watchlist: string[]
@@ -23,6 +26,13 @@ interface Ctx {
   railOpen: boolean
   setRailOpen: (b: boolean) => void
   eventsSeen: number
+  /** Desktop right panel: active panel + collapsed/expanded (both persisted). Mobile bottom sheet uses railOpen. */
+  panel: PanelId
+  setPanel: (p: PanelId) => void
+  panelOpen: boolean
+  setPanelOpen: (b: boolean) => void
+  /** Open a given panel (expands the dock / mobile sheet). */
+  openPanel: (p: PanelId) => void
 }
 const C = createContext<Ctx | null>(null)
 export const useApp = (): Ctx => {
@@ -109,8 +119,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [railOpen, setRailOpen] = useState(false)
+  const [panelRaw, setPanel] = useLocalStorage<PanelId>('ov.panel', 'watchlist')
+  const panel: PanelId = PANEL_IDS.includes(panelRaw) ? panelRaw : 'watchlist'
+  const [panelOpen, setPanelOpen] = useLocalStorage<boolean>('ov.panelOpen', true)
+  const openPanel = useCallback((p: PanelId) => { setPanel(p); setPanelOpen(true); setRailOpen(true) }, [setPanel, setPanelOpen])
   useSyncStatus()
 
-  const value: Ctx = { watchlist, quotes, addSymbol, removeSymbol, reorder, peek, setPeek, direction, toasts, pushToast, dismissToast, searchOpen, setSearchOpen, railOpen, setRailOpen, eventsSeen }
+  const value: Ctx = { watchlist, quotes, addSymbol, removeSymbol, reorder, peek, setPeek, direction, toasts, pushToast, dismissToast, searchOpen, setSearchOpen, railOpen, setRailOpen, eventsSeen, panel, setPanel, panelOpen, setPanelOpen, openPanel }
   return <C.Provider value={value}>{children}</C.Provider>
 }
