@@ -15,10 +15,12 @@ const NO_LOGO = new Set([
   'SPY', 'QQQ', 'DIA', 'IWM', 'EFA', 'EWJ', 'SMH', 'ITA', 'IBIT', 'ETHA', 'FBTC', 'GBTC', 'BITO',
 ])
 const SECTOR_ETF = /^XL[A-Z]{1,2}$/
+/** Non-US listings (7203.T, SHEL.L, SAP.DE ...): the logo sources only know US tickers, so skip the call that would 404 into the console. */
+const FOREIGN_LISTING = /\.(L|T|KS|KQ|DE|PA|AS|MI|MC|SW|HK|SS|SZ|TO|V|AX|SI|F|VI|ST|CO|HE|OL|BR|LS|IR|TW|NS|BO)$/
 /** Indices (^GSPC), futures (GC=F), FX (EURUSD=X) and the ETFs above are not companies/crypto: no /api/logo call. */
 export const hasLogo = (symbol: string): boolean => {
   const k = key(symbol)
-  return !!k && !k.startsWith('^') && !k.endsWith('=F') && !k.endsWith('=X') && !NO_LOGO.has(k) && !SECTOR_ETF.test(k)
+  return !!k && !k.startsWith('^') && !k.endsWith('=F') && !k.endsWith('=X') && !NO_LOGO.has(k) && !SECTOR_ETF.test(k) && !FOREIGN_LISTING.test(k)
 }
 
 /** Letters shown in the fallback monogram: base of X-USD crypto pairs, else the cleaned symbol (1-2 chars). */

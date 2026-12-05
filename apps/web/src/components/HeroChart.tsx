@@ -60,7 +60,8 @@ export function HeroChart({ candles, intraday, baseline, onHover }: { candles: C
       if (p.time == null || !v || v.value == null) hoverCb.current?.(null)
       else hoverCb.current?.({ price: v.value, time: p.time as number })
     })
-    return () => { c.remove(); chart.current = null; series.current = null; band.current = null; line.current = null }
+    // removal deferred: sibling effect cleanups touch the chart/series after this one, and doing so post-remove() throws "Object is disposed" from a rAF paint
+    return () => { setTimeout(() => { try { c.remove() } catch { /* already gone */ } }, 0); chart.current = null; series.current = null; band.current = null; line.current = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

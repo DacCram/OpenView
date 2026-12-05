@@ -405,6 +405,13 @@ def test_candles_endpoint_freshness_prepost_and_ytd(client, mocked):
 
 
 def test_candles_endpoint_stooq_fallback_source(client, monkeypatch):
+    from openview import services
+
+    async def noquote(symbols, *a, **k):  # keep the candle<->quote reconcile hermetic (no network)
+        raise UpstreamError("no quotes in this test")
+
+    monkeypatch.setattr(services, "get_quotes", noquote)
+
     async def ycandles(symbol, interval, rng, prepost=False):
         raise ProviderCooldown("cooling")
 

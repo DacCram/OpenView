@@ -130,9 +130,28 @@ def candle_ttl(symbol: str, interval: str) -> int:
     return 300 if ses != "closed" else 3600
 
 
-async def get_candles_full(symbol: str, interval: str, rng: str, force: bool = False, prepost: bool = False) -> dict[str, Any]:
+async def _reconcile_candles(symbol: str, interval: str, candles: list[dict]) -> list[dict]:
+    """Newest daily/weekly/monthly bar must agree with the live regular-session quote (Yahoo may omit or lag the latest
+    session). Uses the per-symbol quote cache (no extra upstream call while a fresh quote exists); never fails the request."""
+    if interval not in market_router.RECONCILE_INTERVALS or not candles:
+        return candles
+    try:
+        qs, qstale = await get_quotes([symbol])
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        log.info("candle reconcile skipped for %s: %s", symbol, e)
+        return candles
+    if qstale or not qs:
+        return candles  # an old cached quote must not rewrite a newer bar
+    return market_router.reconcile_with_quote(symbol, interval, candles, qs[0])
+
+
+async def get_candles_full(symbol: str, interval: str, rng: str, force: bool = False, prepost: bool = False,
+                           reconcile: bool = True) -> dict[str, Any]:
     """{candles, source, stale, fetchedAt}. Cached per (symbol, interval, range, prepost); on total failure the cached
-    copy is served with stale=True, else UpstreamError (503)."""
+    copy is served with stale=True, else UpstreamError (503). `reconcile` patches/appends the newest 1d/1w/1mo bar from
+    the cached live quote on every read (the cached candles themselves are never mutated)."""
     s = symbol.upper()
     pp = bool(prepost) and interval in INTRADAY
     key = f"c:{s}:{interval}:{rng}" + (":pp" if pp else "")
@@ -144,11 +163,15 @@ async def get_candles_full(symbol: str, interval: str, rng: str, force: bool = F
     value, stale, fetched = await swr_ex(key, candle_ttl(s, interval), fetch, force)
     if isinstance(value, list):  # entries written before v4
         value = {"candles": value, "source": "yahoo"}
-    return {"candles": value["candles"], "source": value.get("source", "yahoo"), "stale": stale, "fetchedAt": fetched}
+    candles = value["candles"]
+    if reconcile:
+        candles = await _reconcile_candles(s, interval, candles)
+    return {"candles": candles, "source": value.get("source", "yahoo"), "stale": stale, "fetchedAt": fetched}
 
 
-async def get_candles(symbol: str, interval: str, rng: str, force: bool = False) -> tuple[list[dict], bool]:
-    r = await get_candles_full(symbol, interval, rng, force)
+async def get_candles(symbol: str, interval: str, rng: str, force: bool = False, reconcile: bool = False) -> tuple[list[dict], bool]:
+    """Internal bulk callers (screener, portfolio, research) read raw bars; pass reconcile=True for user-facing charts."""
+    r = await get_candles_full(symbol, interval, rng, force, reconcile=reconcile)
     return r["candles"], r["stale"]
 
 

@@ -62,8 +62,7 @@ export function Legend({ symbol, name, intervalLabel, bar, prevClose, extras, co
       <div className="flex items-center gap-1.5 text-[13px] font-semibold leading-5" style={{ color: W }}>
         <span>{symbol}</span>
         {name && <span className="truncate font-medium" style={{ color: dim, maxWidth: 220 }}>{name}</span>}
-        <span style={{ color: dim }}>·</span>
-        <span style={{ color: dim }} className="font-medium">{intervalLabel}</span>
+        <span style={{ color: dim }} className="font-medium ml-1.5">{intervalLabel}</span>
         {narrow && <button type="button" className="cv-legend-line ml-1" style={{ color: dim }} aria-expanded aria-label="Collapse OHLC details" onClick={() => setOpen(false)}>▴</button>}
       </div>
       <div className="cv-num flex flex-wrap gap-x-3 gap-y-0 text-[12.5px] leading-5">

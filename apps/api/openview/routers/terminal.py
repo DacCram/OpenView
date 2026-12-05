@@ -233,7 +233,7 @@ async def compare(
         raise HTTPException(400, f"range must be one of {yahoo.RANGES}")
 
     async def one(s: str) -> tuple[list[dict[str, Any]], bool]:
-        return await services.get_candles(s, interval, range, bool(refresh))
+        return await services.get_candles(s, interval, range, bool(refresh), reconcile=True)
 
     async def names() -> dict[str, str]:
         try:

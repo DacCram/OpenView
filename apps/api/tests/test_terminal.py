@@ -99,7 +99,7 @@ def fake_data(monkeypatch):
     """Candles for SPY/QQQ/IWM; ZZZ raises, EMPTY returns no bars."""
     calls: list[tuple] = []
 
-    async def get_candles(symbol, interval, rng, force=False):
+    async def get_candles(symbol, interval, rng, force=False, reconcile=False):
         calls.append((symbol, interval, rng))
         if symbol == "ZZZ":
             raise UpstreamError("no candle data for ZZZ", 404)

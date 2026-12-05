@@ -46,7 +46,8 @@ export function MultiLineChart({ series, format, height = 280, zeroLine = false,
       refs.current.forEach((s, id) => { const d = p.seriesData.get(s) as { value?: number } | undefined; if (d?.value != null) values[id] = d.value })
       setHover({ time: p.time as number, values })
     })
-    return () => { c.remove(); chart.current = null; refs.current.clear() }
+    // removal deferred: sibling effect cleanups touch the chart/series after this one, and doing so post-remove() throws "Object is disposed" from a rAF paint
+    return () => { setTimeout(() => { try { c.remove() } catch { /* already gone */ } }, 0); chart.current = null; refs.current.clear() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

@@ -59,7 +59,7 @@ export function Hero({ symbol, label, seed }: { symbol: string; label: string | 
             {!hover && <Freshness meta={cd ?? (quote ? { asOf: quote.asOf, source: quote.source, stale: false } : null)} onRetry={() => { candleApi.reload(); quoteApi.reload() }} />}
           </div>
         </div>
-        <div className="flex items-center gap-4 shrink-0">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 max-w-full">
           <Segmented items={HERO_RANGES.map((r) => r.id)} value={range} onChange={setRange} />
           <Link to={chartPath(symbol)} className="text-t13 text-ink-2 hover:text-ink underline underline-offset-4 decoration-line-strong whitespace-nowrap">Open full chart</Link>
         </div>

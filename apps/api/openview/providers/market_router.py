@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
-from datetime import datetime
+from datetime import datetime, time as dtime, timedelta, timezone
 from typing import Any
 
 from ..cache import ProviderCooldown, UpstreamError
@@ -197,6 +198,87 @@ async def get_candles(symbol: str, interval: str, rng: str, prepost: bool = Fals
             return data, "stooq"
         except UpstreamError as e2:
             raise UpstreamError(f"{e.detail}; stooq: {e2.detail}", e.status) from None
+
+
+# ------------------------------------------------------------------ candle <-> quote reconciliation
+RECONCILE_INTERVALS = ("1d", "1w", "1mo")
+
+
+def _reconcile_tz(symbol: str):
+    """Exchange timezone for a symbol's daily bars; None = no reconciliation (24h futures/FX bar boundaries are
+    provider-specific, so we never guess them)."""
+    s = symbol.upper()
+    if s.endswith(("=F", "=X")) or s == "DX-Y.NYB":
+        return None
+    if binance.is_crypto(s):
+        return timezone.utc
+    return _tz_for(s)
+
+
+def _is_regular_price_ts(symbol: str, tz, ts: float) -> bool:
+    """True when `ts` (quote time) falls in the instrument's regular session, so `price` is the regular-session price
+    and not an extended-hours print from the Finnhub/WS overlay. US equities get 1 minute of grace past 16:00
+    (Yahoo stamps the closing auction at 16:00:00-16:00:59)."""
+    if tz is timezone.utc or not _is_us_ext(symbol):
+        return True  # crypto / non-US: no separate extended session to leak in
+    d = datetime.fromtimestamp(ts, tz)
+    return d.weekday() < 5 and dtime(9, 30) <= d.time() <= dtime(16, 1)
+
+
+def reconcile_with_quote(symbol: str, interval: str, candles: list[dict[str, Any]],
+                         quote: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Make the newest bar agree with the live regular-session quote. Yahoo sometimes returns a NaN bar for the latest
+    session (dropped by `df_to_candles`) or a lagging last bar; the chart must never end on an older close than the quote.
+    1d: append a bar for the quote's trading date when it is after the last bar, or patch the same-date bar.
+    1w/1mo: patch the last bar when the quote date falls inside its period (never append).
+    Returns a NEW list (cached input is not mutated); unchanged when the quote lacks price/ts or is not a regular price."""
+    if interval not in RECONCILE_INTERVALS or not candles or not quote:
+        return candles
+    price, ts = quote.get("price"), quote.get("ts")
+    if not isinstance(price, (int, float)) or isinstance(price, bool) or not math.isfinite(price) or price <= 0:
+        return candles
+    if not isinstance(ts, (int, float)) or isinstance(ts, bool) or ts <= 0:
+        return candles
+    tz = _reconcile_tz(symbol)
+    if tz is None or not _is_regular_price_ts(symbol, tz, ts):
+        return candles
+    crypto = tz is timezone.utc
+    last = candles[-1]
+    qd = datetime.fromtimestamp(ts, tz).date()
+    btz = timezone.utc if last["t"] % 86400 == 0 else tz  # UTC-midnight stamped bars (Binance/Stooq) keep their convention
+    ld = datetime.fromtimestamp(last["t"], btz).date()
+    qvol = quote.get("volume")
+    qvol = float(qvol) if isinstance(qvol, (int, float)) and not isinstance(qvol, bool) and qvol > 0 and not crypto else None
+
+    if interval == "1d" and qd > ld:
+        tod = datetime.fromtimestamp(last["t"], btz).timetz().replace(tzinfo=None)  # match the existing bars' time-of-day
+        t = int(datetime.combine(qd, tod, tzinfo=btz).timestamp())
+        if t <= last["t"]:
+            return candles
+        o = quote.get("open")
+        o = float(o) if isinstance(o, (int, float)) and not isinstance(o, bool) and o > 0 else price
+        hi = quote.get("high")
+        lo = quote.get("low")
+        h = max(float(hi), price) if isinstance(hi, (int, float)) and not isinstance(hi, bool) and hi > 0 else price
+        l = min(float(lo), price) if isinstance(lo, (int, float)) and not isinstance(lo, bool) and lo > 0 else price
+        h, l = max(h, o, price), min(l, o, price)
+        return [*candles, {"t": t, "o": float(o), "h": h, "l": l, "c": float(price), "v": int(qvol or 0)}]
+
+    if interval == "1d":
+        in_bar = qd == ld
+    elif interval == "1w":
+        in_bar = ld <= qd < ld + timedelta(days=7)
+    else:
+        in_bar = (qd.year, qd.month) == (ld.year, ld.month)
+    if not in_bar:
+        return candles
+    patched = dict(last)
+    patched["c"] = float(price)
+    patched["h"] = max(last["h"], price)
+    patched["l"] = min(last["l"], price)
+    if qvol is not None and interval == "1d":
+        patched["v"] = max(last.get("v") or 0, int(qvol))
+    return [*candles[:-1], patched]
 
 
 # ------------------------------------------------------------------ sparks (ribbon)
