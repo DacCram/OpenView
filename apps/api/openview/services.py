@@ -37,10 +37,22 @@ def _read_quotes(symbols: list[str]) -> dict[str, tuple[dict, int, int]]:
     out = {}
     for r in rows:
         try:
-            out[r["key"][2:]] = (json.loads(r["value"]), r["fetched_at"], r["ttl"])
+            q = json.loads(r["value"])
         except ValueError:
-            pass
+            continue
+        if isinstance(q, dict):
+            _upgrade_legacy_quote(q, r["key"][2:], r["fetched_at"])
+        out[r["key"][2:]] = (q, r["fetched_at"], r["ttl"])
     return out
+
+
+def _upgrade_legacy_quote(q: dict, symbol: str, fetched_at: int) -> None:
+    """Quotes cached by pre-v4 code lack the freshness fields; fill them in place so every consumer can rely on them."""
+    from .freshness import iso
+
+    q.setdefault("source", "yahoo")
+    q.setdefault("session", session_for(q.get("symbol") or symbol))
+    q.setdefault("asOf", iso(fetched_at))
 
 
 def _write_quotes(quotes: list[dict]) -> None:
@@ -231,9 +243,9 @@ async def build_ribbon() -> dict[str, Any]:
     commodities = [{"symbol": s, "name": n, **leg(s)} for s, n in RIBBON_COMMODITIES if leg(s)]
     if not items and not commodities:
         raise UpstreamError("ribbon: no quotes available")
-    srcs = {x["source"] for x in qs}
+    srcs = {x.get("source") or "yahoo" for x in qs}
     return {"items": items, "commodities": commodities, "stale": stale,
-            "_source": srcs.pop() if len(srcs) == 1 else "mixed", "_asOf": min((_iso_ts(x["asOf"]) for x in qs), default=now())}
+            "_source": srcs.pop() if len(srcs) == 1 else "mixed", "_asOf": min((_iso_ts(x["asOf"]) for x in qs if x.get("asOf")), default=now())}
 
 
 def _iso_ts(v: str) -> int:

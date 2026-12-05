@@ -28,8 +28,8 @@ log = logging.getLogger("openview.screener")
 SCREENER_KEY = "screener:snapshot"
 SCREENER_TTL = 6 * 3600
 FUND_TTL = 24 * 3600
-FUND_PREFIX = "fund:"
-EST_PREFIX = "est:"
+FUND_PREFIX = "sfund:"  # NOT "fund:" (that key belongs to /api/fundamentals, a different payload shape)
+EST_PREFIX = "sest:"
 EXTRA_PREFIX = "screener:extra:"
 EXTRA_TTL = 3600
 FUND_PACE = 1.5  # seconds between real Yahoo info/analysis calls in the background fill
@@ -339,6 +339,10 @@ def _progress(uni: list[dict[str, Any]], funds: dict[str, Any]) -> dict[str, int
 
 
 async def get_screener(force: bool = False) -> tuple[dict, bool]:
+    if not force:
+        hit = await cache_get(SCREENER_KEY)
+        if hit and not (isinstance(hit[0], dict) and "base" in hit[0]):
+            force = True  # snapshot cached by pre-v4 code (no v4 fields): rebuild instead of serving it
     return await swr(SCREENER_KEY, SCREENER_TTL, build_screener, force)
 
 

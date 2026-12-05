@@ -178,3 +178,15 @@ async def test_service_quote_failure_or_stale_quote_returns_candles_unchanged(mo
     assert (await services.get_candles_full("NVDA", "1d", "1y"))["candles"] == DAILY
     monkeypatch.setattr(services, "get_quotes", lambda *a, **k: _co([], False))
     assert (await services.get_candles_full("NVDA", "1d", "1y"))["candles"] == DAILY
+
+
+def test_legacy_cached_quote_gets_freshness_fields():
+    """Pre-v4 quotes in a persistent SQLite cache lack source/session/asOf (prod bug: ribbon KeyError 'source')."""
+    from openview import services
+
+    q = {"symbol": "^GSPC", "price": 1.0}
+    services._upgrade_legacy_quote(q, "^GSPC", 1796434125)
+    assert q["source"] == "yahoo" and q["session"] in ("pre", "regular", "after", "closed") and q["asOf"].endswith("Z")
+    q2 = {"symbol": "NVDA", "source": "finnhub", "session": "after", "asOf": "x"}
+    services._upgrade_legacy_quote(q2, "NVDA", 0)
+    assert q2["source"] == "finnhub" and q2["session"] == "after" and q2["asOf"] == "x"
