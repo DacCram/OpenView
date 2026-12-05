@@ -74,7 +74,7 @@ export function PredictionCard({ m, variant = 'card', expandable = true }: { m: 
   const body = (
     <>
       <div className="flex items-center gap-1.5 min-w-0 mb-1.5 text-[10.5px] text-ink-3">
-        <span className="uppercase tracking-[.08em] font-semibold">{srcLabel(m.source)}</span>
+        <span className="font-semibold">{srcLabel(m.source)}</span>
         {m.category && <><span aria-hidden>·</span><span>{catLabel(m.category)}</span></>}
         <span className="ml-auto mv-num shrink-0" title="Time until resolution">ends {endsIn(m.endDate)}</span>
       </div>

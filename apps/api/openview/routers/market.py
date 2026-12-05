@@ -2,15 +2,18 @@ from __future__ import annotations
 
 import asyncio
 import re
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
 from .. import __version__, services
-from ..cache import UpstreamError, swr
+from ..cache import UpstreamError, swr, swr_ex
 from ..config import settings
 from ..db import get_db, now
-from ..providers import edgar, news as news_provider, yahoo
+from ..freshness import iso, meta, with_meta
+from ..market import session_for, us_session
+from ..providers import edgar, market_router, news as news_provider, yahoo
 from ..ws import hub
 
 router = APIRouter()
@@ -37,14 +40,28 @@ async def health() -> dict[str, Any]:
         ok = False
     return {"status": "ok", "version": __version__, "time": now(), "db": ok,
             "finnhub": bool(settings.finnhub_api_key), "finnhubWs": hub.finnhub.status,
-            "notifiers": settings.notifiers}
+            "notifiers": settings.notifiers, "providers": market_router.providers_health()}
+
+
+def quotes_meta(qs: list[dict[str, Any]], stale: bool, default_symbol: str = "SPY") -> dict[str, Any]:
+    """Freshness block for a set of quotes: source = the single provider or "mixed"; asOf = the OLDEST quote's fetch time."""
+    srcs = {q.get("source") for q in qs if q.get("source")}
+    source = next(iter(srcs)) if len(srcs) == 1 else "mixed" if srcs else "yahoo"
+    stamps = []
+    for q in qs:
+        try:
+            stamps.append(int(datetime.fromisoformat(str(q["asOf"]).replace("Z", "+00:00")).timestamp()))
+        except (KeyError, ValueError):
+            pass
+    sym = qs[0]["symbol"] if len(qs) == 1 else default_symbol
+    return meta(source, as_of=min(stamps) if stamps else None, session=session_for(sym), stale=stale)
 
 
 @router.get("/quotes")
 async def quotes(symbols: str = Query(..., min_length=1), refresh: int = 0) -> dict[str, Any]:
     syms = [sym(s) for s in symbols.split(",") if s.strip()][:100]
     qs, stale = await services.get_quotes(syms, bool(refresh))
-    return {"quotes": qs, "stale": stale}
+    return {"quotes": qs, **quotes_meta(qs, stale)}
 
 
 @router.get("/quote/{symbol}")
@@ -63,19 +80,24 @@ async def quote(symbol: str, refresh: int = 0) -> dict[str, Any]:
     for k in ("description", "sector", "industry"):
         if p.get(k):
             out[k] = p[k]
-    out["stale"] = stale
-    return out
+    return {**out, **quotes_meta(qs[:1], stale)}
 
 
 @router.get("/candles/{symbol}")
-async def candles(symbol: str, interval: str = "1d", range: str = "1y", refresh: int = 0) -> dict[str, Any]:
+async def candles(symbol: str, interval: str = "1d", range: str = "1y", prepost: int = 0, refresh: int = 0) -> dict[str, Any]:
     s = sym(symbol)
     if interval not in INTERVALS:
         raise HTTPException(400, f"interval must be one of {INTERVALS}")
     if range not in yahoo.RANGES:
         raise HTTPException(400, f"range must be one of {yahoo.RANGES}")
-    data, stale = await services.get_candles(s, interval, range, bool(refresh))
-    return {"symbol": s, "interval": interval, "candles": data, "stale": stale}
+    r = await services.get_candles_full(s, interval, range, bool(refresh), bool(prepost))
+    return {"symbol": s, "interval": interval, "candles": r["candles"],
+            **meta(r["source"], as_of=r["fetchedAt"], session=session_for(s), stale=r["stale"])}
+
+
+@router.get("/ribbon")
+async def ribbon(refresh: int = 0) -> dict[str, Any]:
+    return await services.get_ribbon(bool(refresh))
 
 
 @router.get("/search")
@@ -101,10 +123,10 @@ async def news(scope: str = "market", symbol: str | None = None, refresh: int = 
     else:
         raise HTTPException(400, "scope must be market or watchlist")
     known = {u["symbol"] for u in services.universe_rows()} if syms is None else None
-    items, stale = await swr(key, 600, lambda: news_provider.fetch_news(syms, known), bool(refresh))
+    items, stale, fetched = await swr_ex(key, 600, lambda: news_provider.fetch_news(syms, known), bool(refresh))
     if not items:
         raise UpstreamError("no news available from any feed")
-    return {"items": items, "stale": stale}
+    return {"items": items, **meta("mixed", as_of=fetched, session=us_session(), stale=stale)}
 
 
 @router.get("/fundamentals/{symbol}")
@@ -160,4 +182,4 @@ async def dashboard() -> dict[str, Any]:
         "active": sorted(eq, key=lambda x: x.get("volume") or 0, reverse=True)[:8],
     }
     return {"indices": indices, "hero": hero, "macro": macro, "yieldCurve": curve, "movers": movers,
-            "stale": bool(st1 or st2 or st3)}
+            **quotes_meta(qs + mv, bool(st1 or st2 or st3))}

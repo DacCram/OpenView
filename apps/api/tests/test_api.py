@@ -60,10 +60,12 @@ def test_dashboard(client, mocked):
 def test_screener(client, mocked):
     r = client.get("/api/screener").json()
     assert r["stale"] is False and r["updatedAt"] > 0
-    assert len(r["rows"]) == 79  # one symbol had no bars
+    from openview.universe import SEED
+
+    assert len(SEED) >= 120 and len(r["rows"]) == len(SEED) - 1  # one symbol had no bars
     assert {"rsi14", "sma50", "sma200", "relVolume", "pctFrom52wHigh"} <= set(r["rows"][0])
     assert client.post("/api/screener/refresh").json() == {"started": True}
-    assert len(client.get("/api/screener/universe").json()["symbols"]) == 80
+    assert len(client.get("/api/screener/universe").json()["symbols"]) == len(SEED)
     assert client.post("/api/screener/universe", json={"symbol": "PANW", "sector": "Tech/AI"}).status_code == 200
     assert client.delete("/api/screener/universe?symbol=PANW").json() == {"deleted": "PANW"}
 

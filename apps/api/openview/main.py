@@ -67,7 +67,8 @@ for r in (market.router, watchlist.router, screener.router, alerts_router.router
     app.include_router(r, prefix="/api")
 
 # Routers owned by the other v3 backend worker: registered when their modules exist.
-for _name in ("watchlists", "bonds_corp", "logos"):
+# v4 routers (ribbon in market.py; polymarket/research/portfolio/screens/macro_fred owned by v4 backend workers)
+for _name in ("watchlists", "bonds_corp", "logos", "polymarket", "research", "portfolio", "screens", "macro_fred"):
     try:
         _mod = importlib.import_module(f".routers.{_name}", __package__)
     except ImportError as _e:  # not written yet, or its own dependency is missing: never take the API down

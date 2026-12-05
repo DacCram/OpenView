@@ -124,16 +124,18 @@ async def worker(hub: Any) -> None:
 
 
 async def screener_worker() -> None:
-    """Build screener snapshot at startup if missing/old, then rebuild daily."""
-    from . import services
+    """Build screener snapshot at startup if missing/old, then rebuild daily; keeps the paced fundamentals fill going."""
+    from . import screener_build as sb
     from .cache import cache_get
 
     await asyncio.sleep(2)
     while True:
         try:
-            hit = await cache_get(services.SCREENER_KEY)
-            if hit is None or now() - hit[1] > 20 * 3600:
-                await services.get_screener(force=True)
+            hit = await cache_get(sb.SCREENER_KEY)
+            built = hit[0].get("barsAt", hit[1]) if hit and isinstance(hit[0], dict) else 0
+            if hit is None or now() - built > 20 * 3600:
+                await sb.get_screener(force=True)
+            sb.kick_fill()
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001

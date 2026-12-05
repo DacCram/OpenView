@@ -5,7 +5,7 @@ import { isTyping, useApi, useLocalStorage } from './hooks'
 import { subscribeAlerts, subscribeTicks } from './ws'
 import { fmtPrice } from './format'
 import { useSyncStatus } from './status'
-import { useWatchlists } from './watchlists'
+import { orderWithPins, useWatchlists, usePins } from './watchlists'
 import type { WatchlistDoc } from './apiV2'
 
 export const LAST_SYMBOL_KEY = 'ov.lastSymbol'
@@ -28,7 +28,7 @@ interface Ctx {
   reorder: (from: number, to: number) => void
   /** Symbol selected on non-chart pages (dossier subject). */
   selected: string | null
-  /** Select a symbol, open the dossier panel and expand the dock. Also reachable via window event `ov:select-symbol`. */
+  /** v4: open a symbol's chart (/c/:symbol) and remember it as the selection. Also reachable via window event `ov:select-symbol`. */
   selectSymbol: (s: string) => void
   /** Active symbol: the /c/:symbol route's, else `selected`, else the first watchlist symbol. */
   activeSymbol: string | null
@@ -67,6 +67,7 @@ const normSym = (s: string): string => { try { return decodeURIComponent(s).toUp
 export function AppProvider({ children }: { children: ReactNode }) {
   const wls = useWatchlists()
   const watchlist = wls.active.symbols
+  const { pins } = usePins()
   const { addSymbol, removeSymbol, reorder } = wls
   const routeMatch = useMatch('/c/:symbol')
   const routeSymbol = routeMatch?.params.symbol ? normSym(routeMatch.params.symbol) : null
@@ -137,7 +138,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openPanel = useCallback((p: PanelId) => { setPanel(p); setPanelOpen(true); setRailOpen(true) }, [setPanel, setPanelOpen])
   useSyncStatus()
 
-  const selectSymbol = useCallback((s: string) => { setPeek(s); openPanel('dossier') }, [setPeek, openPanel])
+  const selectSymbol = useCallback((s: string) => { setPeek(s); navigate(`/c/${encodeURIComponent(s.toUpperCase())}`) }, [setPeek, navigate])
   useEffect(() => {
     const f = (e: Event) => {
       const sym = (e as CustomEvent<{ symbol?: string }>).detail?.symbol
@@ -147,8 +148,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('ov:select-symbol', f)
   }, [selectSymbol])
 
-  const stepRef = useRef({ watchlist, activeSymbol, routeSymbol })
-  stepRef.current = { watchlist, activeSymbol, routeSymbol }
+  // scrub in DISPLAY order (pinned tickers float to the top of the sidebar)
+  const shown = useMemo(() => orderWithPins(watchlist, pins), [watchlist, pins])
+  const stepRef = useRef({ watchlist: shown, activeSymbol, routeSymbol })
+  stepRef.current = { watchlist: shown, activeSymbol, routeSymbol }
   const stepSymbol = useCallback((dir: 1 | -1) => {
     const { watchlist: wl, activeSymbol: cur, routeSymbol: rs } = stepRef.current
     if (!wl.length) return

@@ -3,20 +3,24 @@ import {
   createChart, LineSeries, LineStyle, PriceScaleMode,
   type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type SeriesType, type UTCTimestamp,
 } from 'lightweight-charts'
-import type { Alert, Candle } from '../../lib/api'
+import type { Alert } from '../../lib/api'
+import { P, type CandleV4 as Candle, type ResearchResponse } from '../../lib/apiV4'
 import { useApi } from '../../lib/hooks'
+import { Freshness } from '../Freshness'
 import { useCandles } from '../../lib/chart/useCandles'
 import { subscribeTicks } from '../../lib/ws'
 import { comparePath, type CompareResponse } from '../../lib/apiV2'
 import type { IndicatorInstance } from '../../lib/indicators'
 import type { ScaleMode } from '../../lib/chartPrefs'
 import { compareChangePct, rebaseCompare } from '../../lib/chart/compare'
-import { alertColor, chartOptionsFromPalette, compareColorFor, installDevThemeSwitcher, isTransparent, useThemePalette } from '../../lib/chart/chartTheme'
+import { alertColor, chartOptionsFromPalette, compareColorFor, installDevThemeSwitcher, isTransparent, targetColors, useThemePalette } from '../../lib/chart/chartTheme'
 import { createIndicator, destroyIndicators, indicatorColorsKey, indicatorsKey, layoutPanes, type IndicatorHandle, type LegendItem } from '../../lib/chart/indicatorSeries'
-import { intervalDef, isDailyPlus, type ChartInterval, type ChartType } from '../../lib/chart/intervals'
+import { intervalDef, isDailyPlus, supportsExtended, type ChartInterval, type ChartType } from '../../lib/chart/intervals'
+import { TargetsPrimitive } from '../../lib/chart/primitives'
+import { targetLines } from '../../lib/chart/priceTargets'
 import { DEFAULT_VISIBLE_BARS, fetchRangeFor, rangeWindow, type RangeId } from '../../lib/chart/ranges'
 import { resampleClosesForInterval, resampleForInterval } from '../../lib/chart/resample'
-import { applyMainSeriesTheme, cleanCandles, createMainSeries, isLineType, toMainData } from '../../lib/chart/series'
+import { applyMainSeriesTheme, cleanCandles, createMainSeries, toMainData } from '../../lib/chart/series'
 import type { SyncBus } from '../../lib/chart/syncBus'
 import { formatAxisTime, formatCrosshairTime, type TzId } from '../../lib/chart/tz'
 import { Legend, type CompareChip, type LegendExtra } from './Legend'
@@ -26,6 +30,8 @@ export interface ChartPaneHandle {
   screenshot: () => HTMLCanvasElement | null
   /** Re-enable price autoscale and fit all bars. */
   fit: () => void
+  /** Turn price auto-scaling on/off (off = the user's manual price range is kept). */
+  setAutoScale: (on: boolean) => void
 }
 export interface MainRef { chart: IChartApi; series: ISeriesApi<SeriesType> }
 
@@ -49,6 +55,10 @@ export interface ChartPaneProps {
   /** bump to re-apply the range window even if `range` did not change */
   rangeNonce: number
   alerts?: Alert[]
+  /** request pre/after-market bars (intraday intervals only) and dim them */
+  extended?: boolean
+  /** draw Wall Street low/mean/high price targets into the right whitespace */
+  targets?: boolean
   sync?: SyncBus | null
   active?: boolean
   header?: ReactNode
@@ -61,6 +71,8 @@ export interface ChartPaneProps {
 
 const SCALE_MODE: Record<ScaleMode, PriceScaleMode> = { normal: PriceScaleMode.Normal, percent: PriceScaleMode.Percentage, log: PriceScaleMode.Logarithmic }
 const TOP_MARGIN = 0.08
+/** Right-hand whitespace (bars) while the price-target fan is shown, and where the fan ends. */
+const TARGET_OFFSET = 30, TARGET_HORIZON = 28, DEFAULT_OFFSET = 6
 
 export function ChartPane(p: ChartPaneProps) {
   const { symbol, interval, ctype, scale, grid, watermark, tz, range, rangeNonce, paneId, sync, onMain, onAutoScale } = p
@@ -82,7 +94,8 @@ export function ChartPane(p: ChartPaneProps) {
 
   // ---------------------------------------------------------------- data
   const fetchRange = fetchRangeFor(interval, range)
-  const cd = useCandles(`/api/candles/${encodeURIComponent(symbol)}?interval=${def.api}&range=${fetchRange}`, p.live ? 60000 : 15000)
+  const prepost = !!p.extended && supportsExtended(interval)
+  const cd = useCandles(P.candles(symbol, def.api, fetchRange, prepost), p.live ? 60000 : 15000)
   const bars = useMemo(() => (cd.data ? resampleForInterval(cleanCandles(cd.data.candles ?? []), interval) : []), [cd.data, interval])
   const loading = !bars.length && cd.loading
   const candlesRef = useRef<Candle[]>([])
@@ -98,6 +111,7 @@ export function ChartPane(p: ChartPaneProps) {
   const prevLenRef = useRef(0)
   const incomingSync = useRef<number | null | undefined>(undefined)
   const legendItemsRef = useRef<LegendItem[]>([])
+  const targetsRef = useRef<{ prim: TargetsPrimitive; set: ReturnType<typeof targetLines> } | null>(null)
 
   legendItemsRef.current = legendItems
   const volumeOn = p.indicators.some((i) => i.visible && i.kind === 'volume')
@@ -113,7 +127,7 @@ export function ChartPane(p: ChartPaneProps) {
       autoSize: true,
       layout: { ...pal.layout, fontSize: 12, fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif', attributionLogo: false },
       rightPriceScale: { ...pal.rightPriceScale, scaleMargins: { top: TOP_MARGIN, bottom: 0.06 }, minimumWidth: 64 },
-      timeScale: { ...pal.timeScale, timeVisible: true, secondsVisible: false, rightOffset: 6, minBarSpacing: 0.4 },
+      timeScale: { ...pal.timeScale, timeVisible: true, secondsVisible: false, rightOffset: DEFAULT_OFFSET, minBarSpacing: 0.4 },
     })
     setChart(c)
     // dev-only handle used by the visual verification scripts
@@ -150,7 +164,12 @@ export function ChartPane(p: ChartPaneProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, ctype])
 
-  useEffect(() => { if (main) applyMainSeriesTheme(main, ctypeRef.current, palette) }, [main, palette])
+  useEffect(() => {
+    if (!main) return
+    applyMainSeriesTheme(main, ctypeRef.current, palette)
+    // extended-hours bars carry per-point dimmed colours: refill them for the new palette (view is kept)
+    if (candlesRef.current.some((b) => b.ext)) { try { main.setData(toMainData(ctypeRef.current, candlesRef.current, palette) as never) } catch { /* disposed */ } }
+  }, [main, palette])
 
   // price scale: mode + margins (top margin keeps the topmost axis label fully visible)
   useEffect(() => {
@@ -220,7 +239,7 @@ export function ChartPane(p: ChartPaneProps) {
     const prevTr = sameView ? ts.getVisibleRange() : null
     candlesRef.current = bars.slice()
     barIdx.current = new Map(bars.map((b, i) => [b.t, i]))
-    main.setData(toMainData(ctypeRef.current, candlesRef.current))
+    main.setData(toMainData(ctypeRef.current, candlesRef.current, paletteRef.current) as never)
     handlesRef.current.forEach((h) => h.setData(candlesRef.current))
     if (!sameView) { viewKeyRef.current = viewKey; applyView() }
     else if (prevLr) {
@@ -243,7 +262,7 @@ export function ChartPane(p: ChartPaneProps) {
   const indColors = indicatorColorsKey(p.indicators)
   useEffect(() => {
     if (!chart || !main) return
-    const handles = indsRef.current.filter((i) => i.visible).map((i) => createIndicator(chart, i, paletteRef.current))
+    const handles = indsRef.current.filter((i) => i.visible).map((i) => createIndicator(chart, i, paletteRef.current, main))
     handlesRef.current = handles
     layoutPanes(chart)
     if (candlesRef.current.length) handles.forEach((h) => h.setData(candlesRef.current))
@@ -302,6 +321,41 @@ export function ChartPane(p: ChartPaneProps) {
     return () => { try { ts.unsubscribeVisibleTimeRangeChange(h) } catch { /* disposed */ } }
   }, [chart, compareKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ---------------------------------------------------------------- analyst price targets (fan into the right whitespace)
+  const research = useApi<ResearchResponse>(p.targets ? P.research(symbol) : null, 600000)
+  const targetSet = useMemo(
+    () => (p.targets && research.data?.symbol?.toUpperCase() === symbol.toUpperCase() ? targetLines(research.data.targets, null) : []),
+    [p.targets, research.data, symbol],
+  )
+  const targetKey = targetSet.map((l) => `${l.kind}:${l.price}`).join('|')
+  useEffect(() => {
+    if (!chart || !main || !targetSet.length) return
+    const prim = new TargetsPrimitive()
+    main.attachPrimitive(prim)
+    chart.timeScale().applyOptions({ rightOffset: TARGET_OFFSET })
+    const lines: IPriceLine[] = targetSet.map((l) => main.createPriceLine({
+      price: l.price, color: l.kind === 'mean' ? paletteRef.current.accent : paletteRef.current.textMuted, lineVisible: false, axisLabelVisible: true, title: l.kind === 'mean' ? 'Mean target' : l.kind === 'high' ? 'High target' : 'Low target',
+    }))
+    targetsRef.current = { prim, set: targetSet }
+    pushTargets()
+    return () => {
+      targetsRef.current = null
+      try { main.detachPrimitive(prim) } catch { /* gone */ }
+      for (const l of lines) { try { main.removePriceLine(l) } catch { /* gone */ } }
+      try { chart.timeScale().applyOptions({ rightOffset: DEFAULT_OFFSET }) } catch { /* disposed */ }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chart, main, targetKey])
+  function pushTargets() {
+    const t = targetsRef.current
+    const arr = candlesRef.current
+    const last = arr[arr.length - 1]
+    if (!t || !last) return
+    t.prim.setStyle({ ...targetColors(paletteRef.current), halo: isTransparent(paletteRef.current.bg) ? 'rgba(0,0,0,.55)' : paletteRef.current.bg })
+    t.prim.setData({ lastIdx: arr.length - 1, lastPrice: last.c, horizonBars: TARGET_HORIZON, lines: targetLines(research.data?.targets, last.c) })
+  }
+  useEffect(() => { pushTargets() }) // cheap; keeps the fan origin on the latest bar/price and recolours on theme change
+
   // ---------------------------------------------------------------- alert price lines
   useEffect(() => {
     if (!main) return
@@ -335,9 +389,8 @@ export function ChartPane(p: ChartPaneProps) {
       }
       const ct = ctypeRef.current
       try {
-        if (isLineType(ct)) main.update({ time: bar.t as UTCTimestamp, value: bar.c } as never)
-        else if (ct !== 'heikin') main.update({ time: bar.t as UTCTimestamp, open: bar.o, high: bar.h, low: bar.l, close: bar.c } as never)
-        else if (!haTimer) haTimer = setTimeout(() => { haTimer = undefined; const d = toMainData('heikin', candlesRef.current); const l = d[d.length - 1]; if (l) main.update(l as never) }, 1000)
+        if (ct !== 'heikin') main.update(toMainData(ct, [bar], paletteRef.current)[0] as never)
+        else if (!haTimer) haTimer = setTimeout(() => { haTimer = undefined; const d = toMainData('heikin', candlesRef.current, paletteRef.current); const l = d[d.length - 1]; if (l) main.update(l as never) }, 1000)
       } catch { /* series replaced */ }
       if (!legendTimer) legendTimer = setTimeout(() => { legendTimer = undefined; setVer((n) => n + 1) }, 400)
       if (!indTimer) indTimer = setTimeout(() => { indTimer = undefined; handlesRef.current.forEach((h) => h.setData(candlesRef.current)) }, 3000)
@@ -403,6 +456,11 @@ export function ChartPane(p: ChartPaneProps) {
       chart.timeScale().fitContent()
       onAutoScale?.(true)
     },
+    setAutoScale: (on) => {
+      if (!main) return
+      main.priceScale().applyOptions({ autoScale: on })
+      onAutoScale?.(on)
+    },
   }), [chart, main, onAutoScale])
 
   // ---------------------------------------------------------------- legend data (hover bar, else latest)
@@ -423,9 +481,10 @@ export function ChartPane(p: ChartPaneProps) {
   if (chart && compareList.length) { try { visFrom = (chart.timeScale().getVisibleRange()?.from as number | undefined) ?? null } catch { /* disposed */ } }
   const chips: CompareChip[] = compareList.map((s, i) => ({ symbol: s, color: compareColorFor(palette, i), pct: compareChangePct(cmpPoints.get(s.toUpperCase()) ?? [], visFrom) }))
 
-  // one quiet line only: LIVE feed, or a failed refresh. (Stale/polling states live in the app-wide status popover.)
-  const status: { text: string; err: boolean } | null =
-    cd.error && bars.length ? { text: 'Refresh failed · showing last data', err: true } : p.live && bars.length ? { text: 'Live', err: false } : null
+  // one quiet line: data source + as-of (Freshness), or a failed refresh with Retry. Never a blank crash.
+  const refreshFailed = !!cd.error && bars.length > 0
+  const targetsNote = p.targets && !research.loading && research.data && !targetSet.length ? 'No analyst price targets for this symbol' : null
+  const extNote = prepost ? 'Extended hours' : null
   const surface = isTransparent(palette.bg) ? 'rgb(var(--panel) / .55)' : palette.bg
 
   return (
@@ -436,11 +495,16 @@ export function ChartPane(p: ChartPaneProps) {
         {/* top padding keeps the topmost price-axis label fully inside the canvas */}
         <div ref={box} className="absolute inset-0" style={{ padding: '10px 0 0 0', zIndex: 1 }} />
         <Legend symbol={symbol} name={p.name} intervalLabel={def.label} bar={shown} prevClose={prevClose} extras={extras} compare={chips} onRemoveCompare={p.onRemoveCompare} />
-        {status && (
-          <span className="cv-status" data-err={status.err}>
-            <i className="cv-status-dot" />
-            {status.text}
-          </span>
+        {bars.length > 0 && (
+          <div className="cv-status" data-err={refreshFailed}>
+            {p.live && !refreshFailed && <span className="inline-flex items-center gap-1.5"><i className="cv-status-dot" />Live</span>}
+            {refreshFailed
+              ? <Freshness meta={{ error: 'Refresh failed, showing last data', stale: true }} onRetry={cd.reload} className="pointer-events-auto" />
+              : <Freshness meta={cd.data} />}
+          </div>
+        )}
+        {(targetsNote || extNote || (p.targets && targetSet.length > 0)) && (
+          <div className="cv-note">{p.targets && targetSet.length > 0 ? 'Analyst 12-month price targets' : targetsNote}{extNote && <span>{extNote}</span>}</div>
         )}
         {loading && (
           <div className="cv-skel" aria-busy="true" aria-label="Loading chart">

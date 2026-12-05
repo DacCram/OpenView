@@ -1,6 +1,7 @@
-"""GET /api/events?symbols=A,B -> upcoming earnings + curated macro calendar."""
+"""GET /api/events?symbols=A,B -> upcoming earnings + ex-dividend dates + curated macro calendar."""
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any
 
@@ -23,5 +24,6 @@ async def get_events(symbols: str = Query("", max_length=1500)) -> dict[str, Any
         if not SYMBOL_RE.match(s):
             raise HTTPException(400, f"invalid symbol: {s[:30]}")
         syms.append(s.upper())
-    earnings, stale = await events.earnings_events(syms[:MAX_SYMBOLS])
-    return {"earnings": earnings, "macro": events.macro_events(), "stale": stale}
+    syms = syms[:MAX_SYMBOLS]
+    (earnings, stale), (dividends, dstale) = await asyncio.gather(events.earnings_events(syms), events.dividend_events(syms))
+    return {"earnings": earnings, "dividends": dividends, "macro": events.macro_events(), "stale": stale or dstale}

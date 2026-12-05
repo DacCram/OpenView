@@ -32,5 +32,10 @@ export const IcPlus = (p: P) => <Svg size={p.size ?? 15}><path d="M12 5v14M5 12h
 export const IcCheck = (p: P) => <Svg size={p.size ?? 14}><path d="M5 12.5l4.5 4.5L19 7" /></Svg>
 export const IcPencil = (p: P) => <Svg {...p}><path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19l-4 1z" /></Svg>
 export const IcClock = (p: P) => <Svg size={p.size ?? 13}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></Svg>
+export const IcFullscreen = (p: P) => <Svg {...p}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></Svg>
+export const IcExitFullscreen = (p: P) => <Svg {...p}><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></Svg>
+export const IcTarget = (p: P) => <Svg {...p}><path d="M3 17l6-5 4 3 4-6" /><path d="M17 9l4-3M17 9l4 1M17 9l4 6" opacity=".8" /></Svg>
+export const IcTree = (p: P) => <Svg {...p}><path d="M4 5h6M4 12h10M4 19h14" /><path d="M14 5h6M18 12h2" opacity=".5" /></Svg>
+export const IcPanel = (p: P) => <Svg {...p}><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 14h17" /></Svg>
 
 export const CHART_TYPE_ICON = { candles: IcCandles, hollow: IcHollow, heikin: IcHeikin, area: IcArea, line: IcLine, bar: IcBars } as const

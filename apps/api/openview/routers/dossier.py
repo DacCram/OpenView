@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
+from ..freshness import with_meta
 from ..providers import dossier
 
 router = APIRouter()
@@ -17,4 +18,6 @@ async def get_dossier(symbol: str) -> dict[str, Any]:
     s = symbol.strip()
     if not SYMBOL_RE.match(s):
         raise HTTPException(400, f"invalid symbol: {s[:30]}")
-    return await dossier.build_dossier(s.upper())
+    d = await dossier.build_dossier(s.upper())
+    # v4 freshness block (asOf becomes ISO-8601; the legacy unix `asOf` is replaced per the contract). `stale` is respected.
+    return with_meta(d, "mixed", symbol=s.upper())

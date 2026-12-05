@@ -88,6 +88,7 @@ export const alertColor = (p: ChartPalette): string => p.series[0] ?? p.accent
 const DEFAULT_SLOT: Record<string, { hex: string; slot: number }> = {
   sma: { hex: '#FFB84D', slot: 0 }, ema: { hex: '#38E1FF', slot: 1 }, bb: { hex: '#B388FF', slot: 2 }, vwap: { hex: '#FF80AB', slot: 4 },
   supertrend: { hex: '#00E676', slot: 1 }, volume: { hex: '#FFD54F', slot: 5 }, rsi: { hex: '#B388FF', slot: 2 }, macd: { hex: '#38E1FF', slot: 1 }, atr: { hex: '#FFB84D', slot: 0 },
+  vwma: { hex: '#2DD4BF', slot: 3 }, vpvr: { hex: '#8FA3B8', slot: 5 }, autofib: { hex: '#FFB84D', slot: 0 },
 }
 const norm = (c: string) => c.trim().toLowerCase()
 
@@ -154,3 +155,18 @@ export function installDevThemeSwitcher(): void {
     window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY, newValue: id }))
   }
 }
+
+// ---------------------------------------------------------------- extended-hours shading + overlays
+/** Opacity of pre/after-market bars relative to regular-session bars. */
+export const EXT_ALPHA = 0.38
+/** Per-point colours for an extended-hours bar (dimmed twin of the regular colours). Hollow candles keep a transparent body. */
+export function extBarColors(p: ChartPalette, up: boolean, hollow = false) {
+  const base = up ? p.up : p.down
+  return { color: hollow && up ? TRANSPARENT : withAlpha(base, EXT_ALPHA), borderColor: withAlpha(base, EXT_ALPHA), wickColor: withAlpha(up ? p.upWick : p.downWick, EXT_ALPHA) }
+}
+/** Volume profile (VPVR) fills: translucent up/down volume, stronger inside the value area. */
+export const vpvrColors = (p: ChartPalette, accent: string) => ({
+  up: withAlpha(p.up, 0.34), down: withAlpha(p.down, 0.34), upVa: withAlpha(p.up, 0.55), downVa: withAlpha(p.down, 0.55), poc: accent,
+})
+/** Analyst price-target fan: mean in accent, low/high in muted text. */
+export const targetColors = (p: ChartPalette) => ({ mean: p.accent, edge: p.textMuted, label: p.text })

@@ -1,8 +1,10 @@
-import { HistogramSeries, LineSeries, LineStyle, type IChartApi, type ISeriesApi, type SeriesType, type UTCTimestamp } from 'lightweight-charts'
+import { HistogramSeries, LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type SeriesType, type UTCTimestamp } from 'lightweight-charts'
 import type { Candle } from '../api'
 import type { ChartPalette } from '../theme'
-import { guideColors, histColor, indicatorColor, signalColor, trendColor, volumeColor } from './chartTheme'
-import { atr, bollinger, ema, INDICATOR_LABEL, macd, rsi, sma, supertrend, vwap, type IndicatorInstance, type Series } from '../indicators'
+import { guideColors, histColor, indicatorColor, signalColor, trendColor, volumeColor, vpvrColors, withAlpha } from './chartTheme'
+import { atr, autoFib, bollinger, ema, INDICATOR_LABEL, macd, rsi, sma, supertrend, volumeProfile, vwap, vwma, type IndicatorInstance, type Series } from '../indicators'
+import { VpvrPrimitive } from './primitives'
+import { analysisRange } from './visibleRange'
 
 /** @deprecated stock v2 constants; charts take colours from the theme palette. Kept for external imports. */
 export const GAIN = '#00E676'
@@ -17,6 +19,8 @@ export interface IndicatorHandle {
   setData: (bars: Candle[]) => void
   /** Re-apply colours for a new palette / user colour WITHOUT re-creating series (also refreshes per-bar coloured data). */
   recolor: (ind: IndicatorInstance, p: ChartPalette) => void
+  /** Release non-series resources (primitives, price lines, subscriptions). Called before the series are removed. */
+  dispose?: () => void
 }
 
 const toLine = (times: number[], s: Series) =>
@@ -37,14 +41,14 @@ export const indicatorsKey = (inds: IndicatorInstance[]): string =>
 export const indicatorColorsKey = (inds: IndicatorInstance[]): string => inds.filter((i) => i.visible).map((i) => `${i.id}:${i.color}`).join('|')
 
 export const indicatorLabel = (ind: IndicatorInstance): string =>
-  `${INDICATOR_LABEL[ind.kind]}${ind.kind === 'vwap' ? '' : ' ' + ind.period}`
+  ind.kind === 'vpvr' ? 'VPVR' : ind.kind === 'autofib' ? 'Auto Fib' : `${INDICATOR_LABEL[ind.kind]}${ind.kind === 'vwap' ? '' : ' ' + ind.period}`
 
 /**
  * Create the series for one indicator. Overlays (sma/ema/bb/vwap/supertrend/volume) live in the main pane;
  * oscillators (rsi/macd/atr) get their own pane. Volume is an overlay histogram with its own scale.
  * Colours come from the palette (`indicatorColor`); `recolor` re-applies them live on theme/colour change.
  */
-export function createIndicator(chart: IChartApi, ind: IndicatorInstance, p: ChartPalette): IndicatorHandle {
+export function createIndicator(chart: IChartApi, ind: IndicatorInstance, p: ChartPalette, main?: ISeriesApi<SeriesType>): IndicatorHandle {
   const name = indicatorLabel(ind)
   const series: ISeriesApi<SeriesType>[] = []
   const legend: LegendItem[] = []
@@ -56,6 +60,7 @@ export function createIndicator(chart: IChartApi, ind: IndicatorInstance, p: Cha
   /** true when setData bakes colours into the data points (needs a refill after recolor) */
   let dataColoured = false
   let lastBars: Candle[] = []
+  let dispose: (() => void) | undefined
   const col0 = indicatorColor(ind.kind, ind.color, p)
   const opt = (s: ISeriesApi<SeriesType>, o: Record<string, unknown>) => { try { s.applyOptions(o as never) } catch { /* removed */ } }
 
@@ -65,6 +70,62 @@ export function createIndicator(chart: IChartApi, ind: IndicatorInstance, p: Cha
       leg(name, col0, s)
       paint = (c) => { opt(s, { color: c }); legend[0].color = c }
       setData = (b) => s.setData(toLine(b.map((x) => x.t), (ind.kind === 'sma' ? sma : ema)(b.map((x) => x.c), ind.period)))
+      break
+    }
+    case 'vwma': {
+      const s = reg(chart.addSeries(LineSeries, lineOpts(col0)))
+      leg(name, col0, s)
+      paint = (c) => { opt(s, { color: c }); legend[0].color = c }
+      setData = (b) => s.setData(toLine(b.map((x) => x.t), vwma(b, ind.period)))
+      break
+    }
+    case 'vpvr': {
+      // Visible-range volume profile: recomputed whenever the visible logical range changes (rAF-coalesced).
+      if (!main) break
+      const prim = new VpvrPrimitive()
+      main.attachPrimitive(prim)
+      const ts = chart.timeScale()
+      let raf = 0
+      const run = () => {
+        raf = 0
+        const r = analysisRange(ts.getVisibleLogicalRange(), lastBars.length)
+        prim.setData(r ? volumeProfile(lastBars, r.from, r.to, ind.period, ind.period2 ?? 70) : null)
+      }
+      const onRange = () => { if (!raf) raf = requestAnimationFrame(run) }
+      ts.subscribeVisibleLogicalRangeChange(onRange)
+      paint = (c, pp) => prim.setStyle({ ...vpvrColors(pp, c), text: pp.textMuted })
+      setData = () => run()
+      dispose = () => { if (raf) cancelAnimationFrame(raf); try { ts.unsubscribeVisibleLogicalRangeChange(onRange) } catch { /* disposed */ } try { main.detachPrimitive(prim) } catch { /* gone */ } }
+      break
+    }
+    case 'autofib': {
+      // Swing high/low over the visible range (period 0) or the last `period` bars; levels as labelled price lines.
+      if (!main) break
+      const ts = chart.timeScale()
+      let lines: IPriceLine[] = []
+      let sig = ''
+      let colour = col0
+      let raf = 0
+      const clear = () => { for (const l of lines) { try { main.removePriceLine(l) } catch { /* gone */ } } lines = [] }
+      const run = (force = false) => {
+        raf = 0
+        const r = analysisRange(ts.getVisibleLogicalRange(), lastBars.length, ind.period)
+        const f = r ? autoFib(lastBars, r.from, r.to) : null
+        const key = f ? `${f.swingHigh.index}:${f.swingHigh.price}:${f.swingLow.index}:${f.swingLow.price}:${colour}` : ''
+        if (!force && key === sig) return
+        sig = key
+        clear()
+        if (!f) return
+        lines = f.levels.map((lv) => main.createPriceLine({
+          price: lv.price, color: withAlpha(colour, lv.ratio === 0 || lv.ratio === 1 ? 0.95 : 0.6), lineWidth: 1,
+          lineStyle: lv.ratio === 0 || lv.ratio === 1 ? LineStyle.Solid : LineStyle.Dashed, axisLabelVisible: true, title: String(lv.ratio),
+        }))
+      }
+      const onRange = () => { if (!raf) raf = requestAnimationFrame(() => run()) }
+      if (!(ind.period > 0)) ts.subscribeVisibleLogicalRangeChange(onRange)
+      paint = (c) => { colour = c; if (lastBars.length) run(true) }
+      setData = () => run()
+      dispose = () => { if (raf) cancelAnimationFrame(raf); try { ts.unsubscribeVisibleLogicalRangeChange(onRange) } catch { /* disposed */ } clear() }
       break
     }
     case 'bb': {
@@ -160,7 +221,7 @@ export function createIndicator(chart: IChartApi, ind: IndicatorInstance, p: Cha
   // paint() keeps closure state (palette for per-bar colours) in sync with the creation palette
   paint(col0, p)
   return {
-    id: ind.id, series, legend,
+    id: ind.id, series, legend, dispose: () => dispose?.(),
     setData: (bars) => { lastBars = bars; setData(bars) },
     recolor: (next, pp) => {
       paint(indicatorColor(next.kind, next.color, pp), pp)
@@ -171,6 +232,7 @@ export function createIndicator(chart: IChartApi, ind: IndicatorInstance, p: Cha
 
 /** Remove indicator series and any panes left over (pane 0 = main chart is never removed). */
 export function destroyIndicators(chart: IChartApi, handles: IndicatorHandle[]): void {
+  for (const h of handles) { try { h.dispose?.() } catch { /* ignore */ } }
   for (const h of handles) for (const s of h.series) { try { chart.removeSeries(s) } catch { /* already gone */ } }
   try { while (chart.panes().length > 1) chart.removePane(chart.panes().length - 1) } catch { /* ignore */ }
 }

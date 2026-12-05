@@ -287,7 +287,7 @@ async def part_performance(symbol: str) -> dict[str, Any]:
 
 async def part_technicals(symbol: str) -> dict[str, Any]:
     async def fetch() -> dict[str, Any]:
-        candles = await yahoo.candles(symbol, "1d", "2y")
+        candles, _ = await services.get_candles(symbol, "1d", "2y")  # market_router fallbacks + shared 6h cache
         res = technicals.compute_technicals([c["h"] for c in candles], [c["l"] for c in candles], [c["c"] for c in candles])
         if res is None:
             raise UpstreamError(f"not enough history for technicals ({symbol})", 404)

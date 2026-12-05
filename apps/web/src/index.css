@@ -16,6 +16,19 @@
  *   .chip(.chip-gain/.chip-loss/.chip-amber/.chip-accent)   soft semantic chips
  *   .sticky-cell                    opaque sticky table cell that follows row hover
  * All motion honours prefers-reduced-motion.
+ *
+ * v4 DENSITY TOKENS (html[data-density='comfortable'|'compact'], set by lib/density.ts, toggled with Shift+D). Use these instead of hard-coded
+ * spacing so every screen tightens together:
+ *   --gutter     page gutter / main padding           24px | 12px   (mobile <768px: 14px | 10px)
+ *   --gap        gap between sections / columns       40px | 24px
+ *   --row-h      single-line table / list row height  40px | 30px
+ *   --row-h-2    two-line row (name + sub-line)       54px | 38px
+ *   --pad-y --pad-x   panel / cell padding            14px 16px | 8px 12px
+ *   --fig-hero   hero price size                      44px | 36px
+ *   --fig-lg     headline figure size                 28px | 22px
+ * Tailwind: p-gutter / px-gutter / -mx-gutter / gap-gutter map to --gutter; gap-section maps to --gap.
+ * Helpers: .row-h (min-height:var(--row-h)), .pad-cell, .pad-gutter (padding:var(--gutter)).
+ * Type scale (Tailwind): text-t11 t12 t13 t15 t20 t28 t44. Section titles: 15px / 600 / sentence case (no ALL-CAPS eyebrows).
  */
 @tailwind base;
 @tailwind components;
@@ -37,6 +50,17 @@
   --glass-sat: 100%;
   --font-mono: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
   --ease: cubic-bezier(.2,.7,.2,1);
+}
+/* ---- v4 density (see header). Comfortable is the default; lib/density.ts writes html[data-density]. ---- */
+:root, html[data-density='comfortable'] {
+  --gutter: 24px; --gap: 40px; --row-h: 40px; --row-h-2: 54px; --pad-y: 14px; --pad-x: 16px; --fig-hero: 44px; --fig-lg: 28px;
+}
+html[data-density='compact'] {
+  --gutter: 12px; --gap: 24px; --row-h: 30px; --row-h-2: 38px; --pad-y: 8px; --pad-x: 12px; --fig-hero: 36px; --fig-lg: 22px;
+}
+@media (max-width: 767px) {
+  :root, html[data-density='comfortable'] { --gutter: 14px; --gap: 32px; --fig-hero: 40px; }
+  html[data-density='compact'] { --gutter: 10px; --gap: 20px; --fig-hero: 34px; }
 }
 html[data-theme='paper'] { --canvas: 244 246 249; --panel: 255 255 255; --ink: 15 23 42; --ink-2: 71 85 105; --line: #E5E7EB; color-scheme: light; }
 html[data-theme='frost'] { --surface-a: .56; --pop-a: .84; --glass-sat: 165%; }
@@ -276,6 +300,21 @@ html[data-theme='frost'] .sticky-cell { background: rgb(var(--panel) / .78); -we
 html[data-theme='paper'] .mono-bg { fill: hsl(var(--h) 45% 93%); }
 html[data-theme='paper'] .mono-fg { fill: hsl(var(--h) 40% 30%); }
 html[data-theme='terminal'] .mono-bg { fill: hsl(var(--h) 18% 16%); }
+
+/* ---------- v4 helpers ---------- */
+.row-h { min-height: var(--row-h); }
+.pad-cell { padding: var(--pad-y) var(--pad-x); }
+.pad-gutter { padding: var(--gutter); }
+html[data-density='compact'] .btn, html[data-density='compact'] .pill { padding-top: 2px; padding-bottom: 2px; }
+html[data-density='compact'] .input { padding-top: 3px; padding-bottom: 3px; }
+
+/* the one orchestrated motion: hero figures crossfade (150ms) when the instrument changes */
+@keyframes hero-in { from { opacity: 0 } to { opacity: 1 } }
+.hero-fade { animation: hero-in .15s ease-out; }
+
+/* horizontally scrolling strips (ribbon) */
+.strip { scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+.strip > * { scroll-snap-align: start; }
 
 /* terminal: tighter, upper-case structure, amber accents come from the vars */
 html[data-theme='terminal'] .label { letter-spacing: .09em; color: rgb(var(--amber) / .75); }

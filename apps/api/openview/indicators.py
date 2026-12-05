@@ -51,3 +51,14 @@ def pct_diff(price: float | None, ref: float | None) -> float | None:
     if price is None or not ref:
         return None
     return (price / ref - 1) * 100
+
+
+def atr(highs: Sequence[float], lows: Sequence[float], closes: Sequence[float], n: int = 14) -> float | None:
+    """Wilder's Average True Range (last value). Needs n+1 bars."""
+    if len(closes) < n + 1 or len(highs) != len(closes) or len(lows) != len(closes):
+        return None
+    tr = [max(highs[i] - lows[i], abs(highs[i] - closes[i - 1]), abs(lows[i] - closes[i - 1])) for i in range(1, len(closes))]
+    a = sum(tr[:n]) / n
+    for x in tr[n:]:
+        a = (a * (n - 1) + x) / n
+    return a

@@ -209,7 +209,7 @@ def up(monkeypatch):
 def test_dossier_full_shape(client, up):
     j = client.get("/api/dossier/nvda").json()
     assert set(j) == {"symbol", "name", "exchange", "sector", "industry", "asOf", "stats", "performance", "seasonals", "technicals",
-                      "analyst", "news", "filings", "stale"}
+                      "analyst", "news", "filings", "stale", "source", "session"}
     assert j["symbol"] == "NVDA" and j["name"] == "NVIDIA Corporation" and j["exchange"] == "NasdaqGS" and j["stale"] is False
     st = j["stats"]
     assert st["pe"] == 14.85 and st["dividendYield"] == pytest.approx(0.66) and st["netMargin"] == 62.5 and st["debtEquity"] == 0.143

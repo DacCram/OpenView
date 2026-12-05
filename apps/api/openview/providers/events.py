@@ -127,3 +127,82 @@ async def earnings_events(symbols: list[str]) -> tuple[list[dict[str, Any]], boo
     out = [{"symbol": s, "name": names.get(s), "date": n["date"], "time": n["time"], "epsEstimate": n["epsEstimate"]} for s, n in found]
     out.sort(key=lambda e: (e["date"], e["symbol"]))
     return out, stale
+
+
+# ------------------------------------------------------------------ dividends (v4)
+TTL_DIVIDENDS = 12 * 3600
+DIVIDEND_HORIZON_DAYS = 90
+
+
+def _to_unix(v: Any) -> int | None:
+    """yfinance gives date/datetime/epoch seconds; date-only values are pinned to 12:00 UTC (right calendar day)."""
+    if v is None:
+        return None
+    if isinstance(v, datetime):
+        return int((v if v.tzinfo else v.replace(tzinfo=timezone.utc)).timestamp())
+    if isinstance(v, date):
+        return int(datetime(v.year, v.month, v.day, 12, tzinfo=timezone.utc).timestamp())
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+        return int(v)
+    return None
+
+
+def _dividend_sync(symbol: str) -> dict[str, Any]:
+    """Blocking yfinance lookup -> {exDate, payDate, amount} (all nullable; {} when the symbol pays no dividend)."""
+    import yfinance as yf
+
+    t = yf.Ticker(symbol)
+    try:
+        cal = t.calendar or {}
+    except Exception:  # noqa: BLE001
+        cal = {}
+    ex, pay = _to_unix(cal.get("Ex-Dividend Date")), _to_unix(cal.get("Dividend Date"))
+    info: dict[str, Any] = {}
+    if ex is None or ex >= now() - 86400:  # only pay for the heavier info call when the date can matter
+        try:
+            info = t.get_info() or {}
+        except Exception:  # noqa: BLE001
+            info = {}
+    ex = ex or _to_unix(info.get("exDividendDate"))
+    if ex is None:
+        return {}
+    amt = info.get("lastDividendValue")
+    amount = float(amt) if isinstance(amt, (int, float)) and not isinstance(amt, bool) and amt > 0 else None
+    return {"exDate": ex, "payDate": pay, "amount": amount}
+
+
+async def _dividend_row(symbol: str) -> dict[str, Any]:
+    row, _ = await swr(f"div:{symbol}", TTL_DIVIDENDS, lambda: yahoo.call(_dividend_sync, symbol, retries=2))
+    return row
+
+
+async def dividend_events(symbols: list[str], ts_now: int | None = None) -> tuple[list[dict[str, Any]], bool]:
+    """Upcoming (<= 90 days) ex-dividend dates for equities: [{symbol,name,exDate,payDate,amount}]. Returns (events, stale)."""
+    from .. import services
+
+    syms = [s for s in dict.fromkeys(symbols) if asset_class(s) == "equity"]
+    if not syms:
+        return [], False
+    res = await asyncio.gather(*[_dividend_row(s) for s in syms], return_exceptions=True)
+    t = ts_now if ts_now is not None else now()
+    found: list[tuple[str, dict[str, Any]]] = []
+    stale = False
+    for s, r in zip(syms, res):
+        if isinstance(r, BaseException):
+            stale = True
+            log.info("dividends %s unavailable: %s", s, type(r).__name__)
+            continue
+        ex = r.get("exDate") if r else None
+        if ex and t - 86400 <= ex <= t + DIVIDEND_HORIZON_DAYS * 86400:
+            found.append((s, r))
+    names: dict[str, str | None] = {}
+    if found:
+        try:
+            qs, _ = await services.get_quotes([s for s, _ in found])
+            names = {q["symbol"].upper(): q.get("name") for q in qs}
+        except Exception:  # noqa: BLE001
+            pass
+    out = [{"symbol": s, "name": names.get(s), "exDate": r["exDate"], "payDate": r.get("payDate"), "amount": r.get("amount")}
+           for s, r in found]
+    out.sort(key=lambda e: (e["exDate"], e["symbol"]))
+    return out, stale

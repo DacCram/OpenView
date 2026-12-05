@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from .. import services
+from .. import screener_build as sb, services
 from ..cache import UpstreamError
 from ..db import get_db
+from ..freshness import with_meta
 from .market import sym
 
 router = APIRouter()
@@ -17,16 +18,35 @@ _tasks: set[asyncio.Task] = set()
 
 
 @router.get("/screener")
-async def screener(refresh: int = 0) -> dict[str, Any]:
-    data, stale = await services.get_screener(bool(refresh))
-    return {"rows": data["rows"], "updatedAt": data["updatedAt"], "stale": stale}
+async def screener(refresh: int = 0, symbols: str | None = None) -> dict[str, Any]:
+    data, stale = await sb.get_screener(bool(refresh))
+    rows = data["rows"]
+    out: dict[str, Any] = {"rows": rows, "updatedAt": data["updatedAt"], "stale": stale}
+    if "fundamentals" in data:
+        out["fundamentals"] = data["fundamentals"]  # {ready,total}: fundamentals fill progressively after a cold build
+    if symbols:
+        want = [sym(s) for s in symbols.split(",") if s.strip()]
+        extra, missing = await sb.extra_rows(want, rows, data.get("extras") or {})
+        out["rows"] = rows + extra
+        if missing:
+            out["missing"] = missing
+    return with_meta(out, "yahoo", stale=stale, as_of=data.get("barsAt") or data["updatedAt"])
+
+
+@router.get("/heatmap")
+async def heatmap(index: Literal["sp500", "ndx", "ftse", "tracked"] = "sp500",
+                  period: Literal["1d", "1w", "1m", "ytd"] = "1d") -> dict[str, Any]:
+    data, stale = await sb.get_screener(False)
+    tiles, coverage = sb.build_heatmap(data["rows"], index, period)
+    return with_meta({"index": index, "period": period, "tiles": tiles, "coverage": coverage, "stale": stale}, "yahoo",
+                     stale=stale, as_of=data.get("barsAt") or data["updatedAt"])
 
 
 @router.post("/screener/refresh")
 async def refresh() -> dict[str, bool]:
     async def go() -> None:
         try:
-            await services.get_screener(force=True)
+            await sb.get_screener(force=True)
         except Exception:  # noqa: BLE001
             pass
 
@@ -44,14 +64,14 @@ class UniverseBody(BaseModel):
 
 @router.get("/screener/universe")
 async def universe() -> dict[str, Any]:
-    rows = await asyncio.to_thread(services.universe_rows, False)
+    rows = await asyncio.to_thread(sb.universe_rows, False)
     return {"symbols": [{**r, "active": bool(r["active"])} for r in rows]}
 
 
 @router.post("/screener/universe")
 async def add_universe(body: UniverseBody) -> dict[str, Any]:
     s = sym(body.symbol)
-    await asyncio.to_thread(services.universe_rows)  # ensure seeded
+    await asyncio.to_thread(sb.universe_rows)  # ensure seeded
     name = body.name
     if not name:
         try:

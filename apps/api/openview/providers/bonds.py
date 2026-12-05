@@ -14,7 +14,7 @@ import httpx
 from .. import services
 from ..cache import UpstreamError, swr
 from ..market import us_market_open
-from . import yahoo
+from . import market_router, yahoo
 
 log = logging.getLogger("openview.bonds")
 
@@ -160,7 +160,7 @@ def _row(sym: str, name: str, q: dict[str, Any] | None, spark: list[float] | Non
 
 async def fetch_yahoo_part() -> dict[str, Any]:
     syms = [s for s, _ in RATES + ETFS + MACRO]
-    qs = await yahoo.quotes(syms)
+    qs = await market_router.get_quotes(syms)
     try:
         spark, _stale = await services.get_spark([s for s, _ in ETFS + MACRO])
     except UpstreamError as e:

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { CORP_BONDS_PATH, type BondIssuer, type CorporateBonds as Corp, type CreditTier } from '../../lib/apiV2'
 import { useApi } from '../../lib/hooks'
 import { fmtPrice } from '../../lib/format'
-import { selectSymbol } from '../../lib/selectSymbol'
+import { TickerLink } from '../TickerLink'
 import { TickerLogo } from '../TickerLogo'
 import { Chg, Spark } from '../macro/Spark'
 import { Empty, Section, SectionError, SeeAll, Skel, Tabs } from '../macro/Panel'
@@ -28,15 +28,15 @@ function TwoTone({ treasury, bps, max }: { treasury: number | null; bps: number 
 /** Subtitle for tier rows whose name equals the title (AAA/AA/A/BBB). */
 const ICE_SUB = 'ICE BofA index'
 
-function BondRow({ lead, title, sub, yieldPct, bps, treasury, max, onClick, spreadWord }: {
-  lead: React.ReactNode; title: string; sub: string; yieldPct: number | null; bps: number | null; treasury: number | null; max: number; onClick?: () => void; spreadWord?: string
+function BondRow({ lead, title, sub, yieldPct, bps, treasury, max, onClick, spreadWord, link }: {
+  lead: React.ReactNode; title: string; sub: string; yieldPct: number | null; bps: number | null; treasury: number | null; max: number; onClick?: () => void; spreadWord?: string; link?: string
 }) {
   const body = (
     <>
       <div className="flex items-center gap-3 min-w-0">
         {lead}
         <div className="min-w-0 flex-1">
-          <div className="text-[13.5px] font-semibold text-ink truncate leading-tight">{title}</div>
+          <div className="text-[13.5px] font-semibold text-ink truncate leading-tight">{link ? <TickerLink symbol={link} title={`Open ${title} chart`}>{title}</TickerLink> : title}</div>
           <div className="text-[11.5px] text-ink-3 mv-num truncate mt-0.5">{sub || ' '}</div>
         </div>
         <div className="text-right shrink-0">
@@ -59,7 +59,7 @@ const TierBadge = ({ id, size = 40 }: { id: string; size?: number }) => (
 function IssuerRow({ b, max }: { b: BondIssuer; max: number }) {
   return (
     <BondRow lead={<TickerLogo symbol={b.symbol} name={b.issuer} size={40} />} title={b.issuer} sub={issuerSub(b)} yieldPct={b.yield} bps={b.gSpreadBps} treasury={b.treasuryYield} max={max}
-      onClick={b.symbol ? () => selectSymbol(b.symbol) : undefined} spreadWord="G-spread" />
+      link={b.symbol || undefined} spreadWord="G-spread" />
   )
 }
 function TierRow({ t, max }: { t: CreditTier; max: number }) {
@@ -70,10 +70,10 @@ function TierRow({ t, max }: { t: CreditTier; max: number }) {
 
 function EtfRow({ e }: { e: Corp['etfs'][number] }) {
   return (
-    <button type="button" onClick={() => selectSymbol(e.symbol)} className="flex items-center gap-3 w-full text-left py-3 border-b border-line cursor-pointer hover:bg-hover/[.04] transition-colors min-w-0">
+    <div className="flex items-center gap-3 w-full py-3 border-b border-line min-w-0">
       <TickerLogo symbol={e.symbol} name={e.name} size={32} />
       <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-semibold text-ink leading-tight">{e.symbol}</div>
+        <div className="text-[13px] font-semibold text-ink leading-tight"><TickerLink symbol={e.symbol}>{e.symbol}</TickerLink></div>
         <div className="text-[11.5px] text-ink-3 truncate">{e.name}</div>
       </div>
       <Spark data={e.spark} changePct={e.changePct} width={64} height={24} area={false} />
@@ -81,7 +81,7 @@ function EtfRow({ e }: { e: Corp['etfs'][number] }) {
         <div className="mv-num text-[13px] font-semibold">{fmtPrice(e.price)}</div>
         <Chg v={e.changePct} className="text-[11.5px]" />
       </div>
-    </button>
+    </div>
   )
 }
 
@@ -145,7 +145,7 @@ export function CorporateBonds({ variant = 'full', id }: { variant?: 'compact' |
               <>
                 {view.tiers.length > 0 && (
                   <>
-                    {!compact && (view.issuers.length > 0 || view.etfs.length > 0) && <Sub>Credit quality · ICE BofA indices</Sub>}
+                    {!compact && (view.issuers.length > 0 || view.etfs.length > 0) && <Sub>Credit quality, ICE BofA indices</Sub>}
                     <div className={`cb-cols ${!compact ? 'cb-2' : ''}`}>{view.tiers.map((t) => <TierRow key={t.id} t={t} max={maxY} />)}</div>
                   </>
                 )}

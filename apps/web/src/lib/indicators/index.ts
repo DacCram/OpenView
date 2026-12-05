@@ -70,6 +70,25 @@ export function vwap(bars: Bar[]): Series {
   return out
 }
 
+/**
+ * Volume-weighted moving average: sum(close*volume)/sum(volume) over the window. A window with zero total volume
+ * (e.g. some indices/FX) falls back to the plain mean so the line never disappears or goes NaN.
+ */
+export function vwma(bars: Bar[], period = 20): Series {
+  const out: Series = new Array(bars.length).fill(null)
+  if (!(period >= 1)) return out
+  for (let i = period - 1; i < bars.length; i++) {
+    let pv = 0, vol = 0, sum = 0, good = true
+    for (let j = i - period + 1; j <= i; j++) {
+      const b = bars[j]
+      if (!ok(b.c) || !ok(b.v)) { good = false; break }
+      pv += b.c * b.v; vol += b.v; sum += b.c
+    }
+    if (good) out[i] = vol > 0 ? pv / vol : sum / period
+  }
+  return out
+}
+
 export function trueRange(bars: Bar[]): number[] {
   return bars.map((b, i) => {
     if (i === 0) return b.h - b.l
@@ -163,39 +182,34 @@ export function macd(values: number[], fast = 12, slow = 26, signalP = 9) {
   return { line, signal, hist }
 }
 
-export function heikinAshi(bars: Bar[]): Bar[] {
-  const out: Bar[] = []
-  bars.forEach((b, i) => {
-    const c = (b.o + b.h + b.l + b.c) / 4
-    const o = i === 0 ? (b.o + b.c) / 2 : (out[i - 1].o + out[i - 1].c) / 2
-    out.push({ t: b.t, o, c, h: Math.max(b.h, o, c), l: Math.min(b.l, o, c), v: b.v })
-  })
-  return out
-}
+export { heikinAshi } from '../chart/transforms'
 
 // ---- Indicator instance model used by the UI ----
-export type IndicatorKind = 'sma' | 'ema' | 'bb' | 'vwap' | 'supertrend' | 'volume' | 'rsi' | 'macd' | 'atr'
+export type IndicatorKind = 'sma' | 'ema' | 'vwma' | 'bb' | 'vwap' | 'supertrend' | 'volume' | 'vpvr' | 'autofib' | 'rsi' | 'macd' | 'atr'
 export interface IndicatorInstance {
   id: string
   kind: IndicatorKind
   period: number
-  period2?: number // supertrend multiplier / macd slow
+  period2?: number // supertrend multiplier / macd slow / vpvr value-area %
   color: string
   visible: boolean
 }
-export const OVERLAYS: IndicatorKind[] = ['sma', 'ema', 'bb', 'vwap', 'supertrend']
+export const OVERLAYS: IndicatorKind[] = ['sma', 'ema', 'vwma', 'bb', 'vwap', 'supertrend', 'vpvr', 'autofib']
 export const isOverlay = (k: IndicatorKind) => OVERLAYS.includes(k)
 export const INDICATOR_LABEL: Record<IndicatorKind, string> = {
-  sma: 'SMA', ema: 'EMA', bb: 'Bollinger Bands', vwap: 'VWAP', supertrend: 'Supertrend',
-  volume: 'Volume + MA', rsi: 'RSI', macd: 'MACD', atr: 'ATR',
+  sma: 'SMA', ema: 'EMA', vwma: 'VWMA', bb: 'Bollinger Bands', vwap: 'VWAP', supertrend: 'Supertrend',
+  volume: 'Volume + MA', vpvr: 'Volume Profile (visible range)', autofib: 'Auto Fib Retracement', rsi: 'RSI', macd: 'MACD', atr: 'ATR',
 }
 export const INDICATOR_DEFAULTS: Record<IndicatorKind, { period: number; period2?: number; color: string }> = {
   sma: { period: 50, color: '#FFB84D' },
   ema: { period: 21, color: '#38E1FF' },
+  vwma: { period: 20, color: '#2DD4BF' },
   bb: { period: 20, period2: 2, color: '#B388FF' },
   vwap: { period: 1, color: '#FF80AB' },
   supertrend: { period: 10, period2: 3, color: '#00E676' },
   volume: { period: 20, color: '#FFD54F' },
+  vpvr: { period: 24, period2: 70, color: '#8FA3B8' },
+  autofib: { period: 0, color: '#FFB84D' },
   rsi: { period: 14, color: '#B388FF' },
   macd: { period: 12, period2: 26, color: '#38E1FF' },
   atr: { period: 14, color: '#FFB84D' },
@@ -206,3 +220,23 @@ export const DEFAULT_INDICATORS: IndicatorInstance[] = [
   { id: 'd-rsi', kind: 'rsi', ...INDICATOR_DEFAULTS.rsi, visible: false },
   { id: 'd-macd', kind: 'macd', ...INDICATOR_DEFAULTS.macd, visible: false },
 ]
+
+/** Plain-language group + one-line description for the Indicators dialog. */
+export const INDICATOR_INFO: Record<IndicatorKind, { group: 'Trend' | 'Momentum' | 'Volatility' | 'Volume' | 'Levels'; blurb: string }> = {
+  sma: { group: 'Trend', blurb: 'Simple moving average of the close.' },
+  ema: { group: 'Trend', blurb: 'Exponential moving average of the close.' },
+  vwma: { group: 'Trend', blurb: 'Moving average weighted by volume.' },
+  supertrend: { group: 'Trend', blurb: 'ATR trailing band that flips with the trend.' },
+  macd: { group: 'Momentum', blurb: 'Fast/slow EMA spread with signal line and histogram.' },
+  rsi: { group: 'Momentum', blurb: 'Relative strength index, 0 to 100.' },
+  bb: { group: 'Volatility', blurb: 'Moving average with standard-deviation bands.' },
+  atr: { group: 'Volatility', blurb: 'Average true range in price units.' },
+  vwap: { group: 'Volume', blurb: 'Volume-weighted average price, resets each day.' },
+  volume: { group: 'Volume', blurb: 'Volume bars with a moving average.' },
+  vpvr: { group: 'Volume', blurb: 'Volume by price for the visible range: POC and value area.' },
+  autofib: { group: 'Levels', blurb: 'Fibonacci retracement of the visible swing high and low.' },
+}
+export const INDICATOR_GROUPS = ['Trend', 'Momentum', 'Volatility', 'Volume', 'Levels'] as const
+
+export * from './volumeProfile'
+export * from './autoFib'

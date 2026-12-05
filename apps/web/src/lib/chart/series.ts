@@ -2,10 +2,10 @@ import {
   AreaSeries, BarSeries, CandlestickSeries, LineSeries,
   type IChartApi, type ISeriesApi, type SeriesType, type UTCTimestamp,
 } from 'lightweight-charts'
-import type { Candle } from '../api'
-import { heikinAshi } from '../indicators'
+import type { CandleV4 as Candle } from '../apiV4'
+import { heikinAshi } from './transforms'
 import type { ChartPalette } from '../theme'
-import { areaOptionsFromPalette, barOptionsFromPalette, candleOptionsFromPalette, lineOptionsFromPalette, mainSeriesOptions } from './chartTheme'
+import { areaOptionsFromPalette, barOptionsFromPalette, candleOptionsFromPalette, EXT_ALPHA, extBarColors, lineOptionsFromPalette, mainSeriesOptions, withAlpha } from './chartTheme'
 import type { ChartType } from './intervals'
 
 /** Sort, drop null rows, de-duplicate timestamps (last wins). */
@@ -35,8 +35,21 @@ export function applyMainSeriesTheme(series: ISeriesApi<SeriesType>, ctype: Char
   try { series.applyOptions(mainSeriesOptions(ctype, p) as never) } catch { /* series removed */ }
 }
 
-export function toMainData(ctype: ChartType, bars: Candle[]) {
-  if (isLineType(ctype)) return bars.map((c) => ({ time: c.t as UTCTimestamp, value: c.c }))
+/**
+ * Main-series data for a chart type. Bars flagged `ext` (pre/after market) get dimmed per-point colours when a palette is given.
+ * Heikin-Ashi is computed over the whole series; the `ext` flag of each source bar is preserved.
+ */
+export function toMainData(ctype: ChartType, bars: Candle[], pal?: ChartPalette) {
   const src = ctype === 'heikin' ? heikinAshi(bars) : bars
-  return src.map((c) => ({ time: c.t as UTCTimestamp, open: c.o, high: c.h, low: c.l, close: c.c }))
+  if (isLineType(ctype)) {
+    return src.map((c) => (pal && c.ext
+      ? { time: c.t as UTCTimestamp, value: c.c, ...(ctype === 'area' ? { lineColor: withAlpha(pal.line, EXT_ALPHA) } : { color: withAlpha(pal.line, EXT_ALPHA) }) }
+      : { time: c.t as UTCTimestamp, value: c.c }))
+  }
+  return src.map((c) => {
+    const base = { time: c.t as UTCTimestamp, open: c.o, high: c.h, low: c.l, close: c.c }
+    if (!pal || !c.ext) return base
+    const x = extBarColors(pal, c.c >= c.o, ctype === 'hollow')
+    return ctype === 'bar' ? { ...base, color: x.color } : { ...base, ...x }
+  })
 }

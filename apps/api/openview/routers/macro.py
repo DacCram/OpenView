@@ -10,6 +10,8 @@ from fastapi import APIRouter, HTTPException, Query
 
 from ..cache import UpstreamError, swr
 from ..db import now
+from ..freshness import meta
+from ..market import us_session
 from ..providers import bonds as bonds_provider, predictions as pred
 
 log = logging.getLogger("openview.macro")
@@ -48,7 +50,8 @@ async def predictions(
     if len(errors) == 2:
         raise UpstreamError("; ".join(errors))
     chosen = pred.select(items, category, symbol.strip() if symbol else None, limit)
-    return {"items": [pred.public(i) for i in chosen], "updatedAt": now(), "stale": stale}
+    t = now()
+    return {"items": [pred.public(i) for i in chosen], "updatedAt": t, **meta("mixed", as_of=t, session=us_session(), stale=stale)}
 
 
 @router.get("/predictions/{pid}/history")
@@ -78,4 +81,7 @@ async def prediction_history(pid: str, window: str = Query("1w", pattern="^(1d|1
 
 @router.get("/bonds")
 async def bonds(refresh: int = 0) -> dict[str, Any]:
-    return await bonds_provider.get_bonds(bool(refresh))
+    data = await bonds_provider.get_bonds(bool(refresh))
+    # `asOf` stays the Treasury curve date (v2 contract, rendered by the Macro page); the fetch time is `fetchedAt`.
+    m = meta("mixed", session=us_session(), stale=bool(data.get("stale")))
+    return {**data, "fetchedAt": m["asOf"], "source": m["source"], "session": m["session"]}

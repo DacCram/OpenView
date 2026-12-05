@@ -10,7 +10,7 @@ from typing import Any, Iterable
 
 from .config import settings
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 MIGRATIONS: list[str] = [
     """
@@ -37,6 +37,17 @@ MIGRATIONS: list[str] = [
     """
     CREATE TABLE IF NOT EXISTS watchlists(
         id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, position INTEGER NOT NULL, symbols TEXT NOT NULL DEFAULT '[]');
+    """,
+    # v4: portfolio holdings, saved screener screens, pinned Polymarket cards
+    """
+    CREATE TABLE IF NOT EXISTS portfolio(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, quantity REAL NOT NULL, avgCost REAL NOT NULL,
+        currency TEXT, purchaseDate TEXT, account TEXT, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS saved_screens(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, query TEXT NOT NULL, createdAt INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS polymarket_pins(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, ref TEXT, position INTEGER NOT NULL,
+        config TEXT NOT NULL DEFAULT '{}', createdAt INTEGER NOT NULL);
     """,
 ]
 

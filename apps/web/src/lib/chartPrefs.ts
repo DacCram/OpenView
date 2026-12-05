@@ -10,15 +10,19 @@ export interface ChartPrefs {
   scale: ScaleMode
   grid: boolean
   watermark: boolean
-  /** Extended-hours preference. The API serves regular-session bars only, so this is persisted/visual for now. */
+  /** Extended hours: request pre/after-market bars (intraday only) and show them dimmed. */
   extended: boolean
+  /** Analyst price-target fan (needs /api/research targets). */
+  targets: boolean
+  /** Research panel under the chart. */
+  research: boolean
   layout: LayoutMode
   crosshairSync: boolean
   tz: TzId
   pane2: { symbol: string; interval: ChartInterval }
 }
 export const DEFAULT_PREFS: ChartPrefs = {
-  interval: '1d', ctype: 'candles', scale: 'normal', grid: true, watermark: false, extended: false,
+  interval: '1d', ctype: 'candles', scale: 'normal', grid: true, watermark: false, extended: false, targets: false, research: false,
   layout: '1x1', crosshairSync: true, tz: 'America/New_York', pane2: { symbol: 'SPY', interval: '1d' },
 }
 const KEY = 'ov.chart.prefs.v2'
@@ -35,6 +39,8 @@ export function normalizePrefs(raw: unknown, legacy?: { interval?: unknown; ctyp
     grid: typeof r.grid === 'boolean' ? r.grid : DEFAULT_PREFS.grid,
     watermark: typeof r.watermark === 'boolean' ? r.watermark : DEFAULT_PREFS.watermark,
     extended: typeof r.extended === 'boolean' ? r.extended : DEFAULT_PREFS.extended,
+    targets: typeof r.targets === 'boolean' ? r.targets : DEFAULT_PREFS.targets,
+    research: typeof r.research === 'boolean' ? r.research : DEFAULT_PREFS.research,
     layout: r.layout === '2x1' ? '2x1' : '1x1',
     crosshairSync: typeof r.crosshairSync === 'boolean' ? r.crosshairSync : DEFAULT_PREFS.crosshairSync,
     tz: isTzId(r.tz) ? r.tz : DEFAULT_PREFS.tz,

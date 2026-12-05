@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { portalRoot } from '../../lib/chart/portal'
 
 interface PopoverProps {
   open: boolean
@@ -8,13 +9,15 @@ interface PopoverProps {
   children: ReactNode
   width?: number
   align?: 'start' | 'end'
+  /** open above the anchor (bottom bars) */
+  side?: 'bottom' | 'top'
   className?: string
 }
 
 /** Anchored dropdown rendered in a portal (safe inside horizontally scrolling toolbars). Closes on outside click / Esc. */
-export function Popover({ open, anchorRef, onClose, children, width = 320, align = 'start', className = '' }: PopoverProps) {
+export function Popover({ open, anchorRef, onClose, children, width = 320, align = 'start', side = 'bottom', className = '' }: PopoverProps) {
   const el = useRef<HTMLDivElement>(null)
-  const [box, setBox] = useState<{ left: number; top: number; width: number; maxH: number } | null>(null)
+  const [box, setBox] = useState<{ left: number; top?: number; bottom?: number; width: number; maxH: number } | null>(null)
 
   useLayoutEffect(() => {
     if (!open) { setBox(null); return }
@@ -24,6 +27,7 @@ export function Popover({ open, anchorRef, onClose, children, width = 320, align
       const vw = window.innerWidth, vh = window.innerHeight
       const w = Math.min(width, vw - 16)
       const left = Math.max(8, Math.min(align === 'end' ? a.right - w : a.left, vw - w - 8))
+      if (side === 'top') { setBox({ left, bottom: vh - a.top + 8, width: w, maxH: Math.max(160, a.top - 20) }); return }
       const top = a.bottom + 8
       setBox({ left, top, width: w, maxH: Math.max(160, vh - top - 12) })
     }
@@ -31,7 +35,7 @@ export function Popover({ open, anchorRef, onClose, children, width = 320, align
     window.addEventListener('resize', place)
     window.addEventListener('scroll', place, true)
     return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
-  }, [open, anchorRef, width, align])
+  }, [open, anchorRef, width, align, side])
 
   useEffect(() => {
     if (!open) return
@@ -48,10 +52,10 @@ export function Popover({ open, anchorRef, onClose, children, width = 320, align
 
   if (!open || !box) return null
   return createPortal(
-    <div ref={el} className={`cv-pop ${className}`} role="dialog" style={{ left: box.left, top: box.top, width: box.width, maxHeight: box.maxH }}>
+    <div ref={el} className={`cv-pop ${className}`} role="dialog" style={{ left: box.left, top: box.top, bottom: box.bottom, width: box.width, maxHeight: box.maxH }}>
       {children}
     </div>,
-    document.body,
+    portalRoot(),
   )
 }
 export default Popover

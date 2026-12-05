@@ -16,7 +16,7 @@ import httpx
 
 from .. import services
 from ..cache import UpstreamError, swr
-from . import bonds, yahoo
+from . import bonds, market_router, yahoo
 
 log = logging.getLogger("openview.corpbonds")
 
@@ -103,7 +103,7 @@ async def fetch_tiers(force: bool = False) -> tuple[list[dict[str, Any]], bool, 
 
 
 async def _fetch_etfs() -> dict[str, Any]:
-    qs = await yahoo.quotes([s for s, _ in ETFS])
+    qs = await market_router.get_quotes([s for s, _ in ETFS])
     try:
         spark, _ = await services.get_spark([s for s, _ in ETFS])
     except UpstreamError as e:

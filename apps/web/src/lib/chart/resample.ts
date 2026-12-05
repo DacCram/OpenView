@@ -1,4 +1,4 @@
-import type { Candle } from '../api'
+import type { CandleV4 as Candle } from '../apiV4'
 import { intervalDef, type ChartInterval } from './intervals'
 
 /** Aggregate OHLCV bars into epoch-aligned buckets of `bucketSecs`. Input need not be sorted; output is ascending. */
@@ -11,12 +11,13 @@ export function resampleCandles(bars: Candle[], bucketSecs: number): Candle[] {
     const t = b.t - (((b.t % bucketSecs) + bucketSecs) % bucketSecs)
     if (!cur || cur.t !== t) {
       if (cur) out.push(cur)
-      cur = { t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v }
+      cur = { t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v, ...(b.ext ? { ext: true as const } : {}) }
     } else {
       cur.h = Math.max(cur.h, b.h)
       cur.l = Math.min(cur.l, b.l)
       cur.c = b.c
       cur.v += b.v
+      if (cur.ext && !b.ext) delete cur.ext // a bucket is extended-hours only when every source bar is
     }
   }
   if (cur) out.push(cur)

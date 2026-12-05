@@ -72,16 +72,19 @@ export function layoutSectors<T>(rows: SectorInput<T>[], rect: Rect, opts: { hea
 export interface HeatStep { sign: -1 | 0 | 1; level: 0 | 1 | 2 | 3 | 4 | 5 }
 const STEPS = [0.5, 1, 2, 3.5]
 /** Diverging scale for a daily % change: sign + intensity level 1..5 (level 0 = neutral band |chg| < .1). */
-export function heatStep(changePct: number | null | undefined): HeatStep {
-  if (changePct == null || !isFinite(changePct) || Math.abs(changePct) < 0.1) return { sign: 0, level: 0 }
-  const a = Math.abs(changePct)
+export function heatStep(changePct: number | null | undefined, scale = 1): HeatStep {
+  if (changePct == null || !isFinite(changePct) || Math.abs(changePct) < 0.1 * scale) return { sign: 0, level: 0 }
+  const a = Math.abs(changePct) / scale
   const level = (1 + STEPS.filter((t) => a >= t).length) as HeatStep['level']
   return { sign: changePct > 0 ? 1 : -1, level }
 }
 const ALPHA = [0.1, 0.2, 0.34, 0.5, 0.68, 0.86]
 /** CSS fill for a tile from theme gain/loss vars (neutral = ink at low alpha). */
-export function heatFill(changePct: number | null | undefined): { background: string; strong: boolean } {
-  const { sign, level } = heatStep(changePct)
+export function heatFill(changePct: number | null | undefined, scale = 1): { background: string; strong: boolean } {
+  const { sign, level } = heatStep(changePct, scale)
   if (sign === 0) return { background: 'rgb(var(--ink) / .09)', strong: false }
   return { background: `rgb(var(${sign > 0 ? '--gain' : '--loss'}) / ${ALPHA[level]})`, strong: level >= 4 }
 }
+
+/** Colour-scale multiplier per heatmap period: a month moves ~4x a day, so the same ramp would saturate. */
+export const HEAT_SCALE: Record<'1d' | '1w' | '1m' | 'ytd', number> = { '1d': 1, '1w': 2, '1m': 4, ytd: 8 }

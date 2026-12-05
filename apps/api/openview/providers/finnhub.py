@@ -305,3 +305,90 @@ async def recommendation_counts(symbol: str) -> dict[str, int] | None:
     if not settings.finnhub_api_key or not is_us_equity(symbol):
         return None
     return map_recommendation(await _get_json("/stock/recommendation", {"symbol": to_finnhub_symbol(symbol)}))
+
+
+# ---------------------------------------------------------------- REST: real-time quote (v4 provider router)
+from ..cache import TokenBucket  # noqa: E402  (kept next to its only user)
+
+QUOTE_BUDGET_PER_MIN = 55  # free tier is 60/min: keep headroom for profile/news/recommendation calls
+quote_bucket = TokenBucket(QUOTE_BUDGET_PER_MIN / 60.0, 10)  # steady 55/min, short bursts of 10
+_quote_cooldown_until = 0.0
+_quote_last_ok: float | None = None
+_QUOTE_MEMO_S = 5.0
+_quote_memo: dict[str, tuple[float, dict[str, Any] | None]] = {}
+
+
+def reset_quote_state() -> None:
+    global quote_bucket, _quote_cooldown_until, _quote_last_ok
+    quote_bucket = TokenBucket(QUOTE_BUDGET_PER_MIN / 60.0, 10)
+    _quote_cooldown_until, _quote_last_ok = 0.0, None
+    _quote_memo.clear()
+
+
+def quote_eligible(symbol: str) -> bool:
+    """US equities/ETFs only: no indices (^), futures (=F), FX (=X), crypto (-USD) or exchange-suffixed tickers (.L ...).
+    Share classes written BRK-B are plain US tickers for Finnhub (BRK.B) and stay eligible."""
+    s = symbol.upper()
+    if s.endswith("-USD") or "^" in s or "=" in s:
+        return False
+    return bool(re.match(r"^[A-Z]{1,5}(?:-[A-Z])?$", s))
+
+
+def provider_state() -> dict[str, Any]:
+    keyed = bool(settings.finnhub_api_key)
+    cooling = _quote_cooldown_until > time.monotonic()
+    out: dict[str, Any] = {"state": "disabled" if not keyed else "cooldown" if cooling else "ok", "keyed": keyed,
+                           "budgetPerMin": QUOTE_BUDGET_PER_MIN}
+    if _quote_last_ok:
+        out["lastOk"] = int(_quote_last_ok)
+    return out
+
+
+def map_quote(symbol: str, d: Any) -> dict[str, Any] | None:
+    """Finnhub /quote {c,d,dp,h,l,o,pc,t} -> partial OpenView Quote. None when Finnhub has no data (c == 0 / t == 0)."""
+    if not isinstance(d, dict):
+        return None
+
+    def f(k: str) -> float | None:
+        v = d.get(k)
+        try:
+            return float(v) if v is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    c, t = f("c"), f("t")
+    if not c or not t:
+        return None
+    return {"symbol": symbol.upper(), "price": c, "change": f("d"), "changePct": f("dp"), "high": f("h"), "low": f("l"),
+            "open": f("o"), "prevClose": f("pc"), "ts": int(t)}
+
+
+async def fetch_quote(symbol: str, *, priority: bool = True) -> dict[str, Any] | None:
+    """One /quote call, rate-limited by `quote_bucket` (55/min). Never waits: returns None when the budget is spent
+    (`priority=False` callers leave 12 tokens of headroom for interactive ones), when unkeyed/ineligible, or on any
+    failure. Results are memoised for 5s. 429 -> 60s cool-down. Errors are redacted."""
+    global _quote_cooldown_until, _quote_last_ok
+    key = settings.finnhub_api_key
+    s = symbol.upper()
+    if not key or not quote_eligible(s):
+        return None
+    mono = time.monotonic()
+    memo = _quote_memo.get(s)
+    if memo and mono - memo[0] < _QUOTE_MEMO_S:
+        return memo[1]
+    if _quote_cooldown_until > mono or not quote_bucket.try_acquire(1.0, reserve=0.0 if priority else 12.0):
+        return None
+    try:
+        data = await _get_json("/quote", {"symbol": to_finnhub_symbol(s)})
+    except FinnhubError as e:
+        if e.status == 429:
+            _quote_cooldown_until = time.monotonic() + 60.0
+        log.warning("finnhub quote %s failed: %s", s, e)
+        return None
+    except Exception as e:  # noqa: BLE001
+        log.warning("finnhub quote %s failed: %s", s, redact(f"{type(e).__name__}: {e}"))
+        return None
+    _quote_last_ok = time.time()
+    q = map_quote(s, data)
+    _quote_memo[s] = (time.monotonic(), q)
+    return q

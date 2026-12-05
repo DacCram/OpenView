@@ -5,6 +5,8 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from ..freshness import meta
+from ..market import us_session
 from ..providers import corporate_bonds
 
 router = APIRouter()
@@ -12,4 +14,6 @@ router = APIRouter()
 
 @router.get("/bonds/corporate")
 async def bonds_corporate(refresh: int = 0) -> dict[str, Any]:
-    return await corporate_bonds.get_corporate_bonds(bool(refresh))
+    data = await corporate_bonds.get_corporate_bonds(bool(refresh))
+    m = meta("mixed", session=us_session(), stale=bool(data.get("stale")))  # `asOf` stays the index date; fetch time = fetchedAt
+    return {**data, "fetchedAt": m["asOf"], "source": m["source"], "session": m["session"]}

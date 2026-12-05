@@ -12,7 +12,7 @@ function CompactRow({ e }: { e: RadarEvent }) {
   const isE = e.kind === 'earnings'
   const inner = (
     <>
-      <span className="mv-num text-[11.5px] text-ink-3 w-[44px] shrink-0 uppercase">{fmtEventDate(e.date)}</span>
+      <span className="mv-num text-[11.5px] text-ink-3 w-[44px] shrink-0">{fmtEventDate(e.date)}</span>
       {isE ? <TickerLogo symbol={e.symbol!} name={e.name} size={20} /> : <span className="w-[20px] shrink-0 text-center text-ink-3" aria-hidden>◷</span>}
       <span className="text-[13px] leading-[17px] text-ink min-w-0 flex-1 line-clamp-2" title={isE ? undefined : e.title}>{isE ? <><span className="font-semibold">{e.symbol}</span> earnings</> : e.short ?? e.title}</span>
       {isE ? <span className="text-[10.5px] text-ink-3 shrink-0">{timeLabel(e.time ?? null) ?? ''}</span> : <Region r={e.region} />}

@@ -27,8 +27,12 @@ export const INTERVALS: IntervalDef[] = [
   { id: '1w', label: '1W', api: '1w', secs: 604800, resample: false },
   { id: '1mo', label: '1M', api: '1mo', secs: 2592000, resample: false },
 ]
-export const FAV_INTERVALS: ChartInterval[] = ['1m', '5m', '15m', '1h', '4h', '1d', '1w']
-export const EXTRA_INTERVALS: ChartInterval[] = ['3m', '30m', '2h', '1mo']
+export const FAV_INTERVALS: ChartInterval[] = ['1m', '5m', '15m', '1h', '4h', '1d', '1w', '1mo']
+export const EXTRA_INTERVALS: ChartInterval[] = ['3m', '30m', '2h']
+/** Number keys 1..6 on the chart page. */
+export const HOTKEY_INTERVALS: ChartInterval[] = ['1m', '5m', '15m', '1h', '1d', '1w']
+/** Extended-hours bars only exist on intraday intervals. */
+export const supportsExtended = (id: ChartInterval): boolean => intervalDef(id).secs < 86400
 
 const BY_ID = new Map(INTERVALS.map((d) => [d.id, d]))
 export const intervalDef = (id: ChartInterval): IntervalDef => BY_ID.get(id) ?? BY_ID.get('1d')!

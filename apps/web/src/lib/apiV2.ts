@@ -77,7 +77,7 @@ export interface AnalystView {
 export interface DossierNews { id: string; title: string; url: string; source: string; publishedAt: number; summary?: string; imageUrl?: string }
 export interface Filing { form: string; date: string; url: string; description: string | null }
 export interface Dossier {
-  symbol: string; name: string | null; exchange: string | null; sector: string | null; industry: string | null; asOf: number
+  symbol: string; name: string | null; exchange: string | null; sector: string | null; industry: string | null; asOf: string | number
   stats: DossierStats
   performance: Record<'1W' | '1M' | '3M' | '6M' | 'YTD' | '1Y', number | null> /* percent */
   seasonals: { series: { year: number; points: { doy: number; pct: number }[] }[] } /* current, last, two years ago; cumulative YTD % by day-of-year */

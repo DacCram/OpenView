@@ -34,6 +34,13 @@
    "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
   },
   {
+   "date": "2026-12-17",
+   "title": "ECB Monetary Policy Decision + press conference",
+   "region": "EU",
+   "kind": "ECB",
+   "source": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
+  },
+  {
    "date": "2027-01-08",
    "title": "US Nonfarm Payrolls / Employment Situation (Dec 2026)",
    "region": "US",
@@ -64,6 +71,13 @@
    "region": "UK",
    "kind": "BoE",
    "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+  },
+  {
+   "date": "2027-02-04",
+   "title": "ECB Monetary Policy Decision + press conference",
+   "region": "EU",
+   "kind": "ECB",
+   "source": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
   },
   {
    "date": "2027-02-05",
@@ -116,6 +130,13 @@
    "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
   },
   {
+   "date": "2027-03-18",
+   "title": "ECB Monetary Policy Decision + press conference",
+   "region": "EU",
+   "kind": "ECB",
+   "source": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
+  },
+  {
    "date": "2027-04-02",
    "title": "US Nonfarm Payrolls / Employment Situation (Mar 2027)",
    "region": "US",
@@ -146,6 +167,13 @@
    "region": "UK",
    "kind": "BoE",
    "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+  },
+  {
+   "date": "2027-04-29",
+   "title": "ECB Monetary Policy Decision + press conference",
+   "region": "EU",
+   "kind": "ECB",
+   "source": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
   },
   {
    "date": "2027-05-07",
@@ -191,6 +219,13 @@
    "tz": "America/New_York"
   },
   {
+   "date": "2027-06-10",
+   "title": "ECB Monetary Policy Decision + press conference",
+   "region": "EU",
+   "kind": "ECB",
+   "source": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
+  },
+  {
    "date": "2027-06-17",
    "title": "BoE MPC Rate Decision",
    "region": "UK",
@@ -214,6 +249,13 @@
    "source": "https://www.bls.gov/schedule/news_release/cpi.htm",
    "time": "08:30",
    "tz": "America/New_York"
+  },
+  {
+   "date": "2027-07-22",
+   "title": "ECB Monetary Policy Decision + press conference",
+   "region": "EU",
+   "kind": "ECB",
+   "source": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
   },
   {
    "date": "2027-07-28",
@@ -255,6 +297,13 @@
    "source": "https://www.bls.gov/schedule/news_release/empsit.htm",
    "time": "08:30",
    "tz": "America/New_York"
+  },
+  {
+   "date": "2027-09-09",
+   "title": "ECB Monetary Policy Decision + press conference",
+   "region": "EU",
+   "kind": "ECB",
+   "source": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
   },
   {
    "date": "2027-09-14",
@@ -303,6 +352,13 @@
    "region": "US",
    "kind": "FOMC",
    "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "date": "2027-10-28",
+   "title": "ECB Monetary Policy Decision + press conference",
+   "region": "EU",
+   "kind": "ECB",
+   "source": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
   },
   {
    "date": "2027-11-04",
@@ -360,6 +416,13 @@
    "region": "UK",
    "kind": "BoE",
    "source": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+  },
+  {
+   "date": "2027-12-16",
+   "title": "ECB Monetary Policy Decision + press conference",
+   "region": "EU",
+   "kind": "ECB",
+   "source": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
   }
  ]
 }

@@ -2,7 +2,7 @@ import type { Interval } from '../api'
 import { intervalDef, type ChartInterval } from './intervals'
 
 export type RangeId = '1D' | '5D' | '1M' | '3M' | '6M' | 'YTD' | '1Y' | '5Y' | 'All'
-export type ApiRange = '1d' | '5d' | '1mo' | '3mo' | '6mo' | '1y' | '2y' | '5y' | 'max'
+export type ApiRange = '1d' | '5d' | '1mo' | '3mo' | '6mo' | 'ytd' | '1y' | '2y' | '5y' | 'max'
 export const RANGE_IDS: RangeId[] = ['1D', '5D', '1M', '3M', '6M', 'YTD', '1Y', '5Y', 'All']
 
 export interface RangePreset {
@@ -49,6 +49,8 @@ export function rangeCompatible(id: RangeId, interval: ChartInterval, nowSec = D
 /** `range` param to request for an interval, optionally so as to cover a selected range window. */
 export function fetchRangeFor(interval: ChartInterval, rangeId?: RangeId | null, nowSec = Date.now() / 1000): ApiRange {
   if (rangeId && RANGE_PRESETS[rangeId].interval === interval) return RANGE_PRESETS[rangeId].fetch
+  // intraday YTD: the API has an exact `ytd` range (cheaper than a rounded-up 1y/2y)
+  if (rangeId === 'YTD' && Number.isFinite(maxDaysFor(interval)) && rangeCompatible('YTD', interval, nowSec)) return 'ytd'
   const base = DEFAULT_FETCH[interval]
   if (!rangeId) return base
   const need = rangeSpanDays(rangeId, nowSec) * 1.1

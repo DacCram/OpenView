@@ -181,6 +181,12 @@ def test_classify_secondary_memberships_need_weight():
     assert cat in ("macro", "geopolitics") and set(members) == {"macro", "geopolitics"}
 
 
+@pytest.fixture(autouse=True)
+def _pin_clock(monkeypatch):
+    """Fixtures hold end dates around 2026-12-04; pin `now` so the 'drop ended markets' filter is deterministic."""
+    monkeypatch.setattr(pred, "now", lambda: 1796300000)  # 2026-12-03
+
+
 def _all_items() -> list[dict]:
     pm, _ = pred.parse_polymarket(gamma_events())
     return pm + pred.parse_kalshi(kalshi_events())
@@ -387,9 +393,8 @@ async def test_live_kalshi_parses():
 
 
 def test_select_drops_ended_markets():
-    import time
     from openview.providers import predictions as p
-    t = int(time.time())
+    t = p.now()
     items = [
         {"id": "a", "title": "old", "volume24h": 9, "endDate": t - 86400, "_cats": ["macro"]},
         {"id": "b", "title": "live", "volume24h": 1, "endDate": t + 86400, "_cats": ["macro"]},

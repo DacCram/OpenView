@@ -19,7 +19,7 @@ def test_macro_file_integrity():
     for e in ev:
         assert set(e) >= {"date", "title", "region", "kind", "source"}
         date.fromisoformat(e["date"])
-        assert e["region"] in ("US", "UK") and e["source"].startswith("https://")
+        assert e["region"] in ("US", "UK", "EU") and e["source"].startswith("https://")
         assert events.event_ts(e) is not None
     # known official dates
     have = {(e["kind"], e["date"]) for e in ev}
@@ -83,6 +83,7 @@ def earn(monkeypatch):
 
     monkeypatch.setattr(yahoo, "earnings", earnings)
     monkeypatch.setattr(yahoo, "quotes", quotes)
+    monkeypatch.setattr(events, "_dividend_sync", lambda symbol: {})  # v4 dividends: no network in unit tests
     return calls
 
 

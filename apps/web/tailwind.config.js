@@ -26,13 +26,17 @@ export default {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', '"JetBrains Mono"', 'Menlo', 'Consolas', 'monospace'],
       },
+      // v4 type scale (px): 11 / 12 / 13 / 15 / 20 / 28 / 44
       fontSize: {
         '2xs': ['0.6875rem', '1rem'],
+        t11: ['11px', '16px'], t12: ['12px', '16px'], t13: ['13px', '18px'], t15: ['15px', '22px'],
+        t20: ['20px', '26px'], t28: ['28px', '34px'], t44: ['44px', '48px'],
       },
       borderRadius: { card: 'var(--radius-card)', ctl: 'var(--radius-ctl)', dense: '6px' },
       boxShadow: { pop: 'var(--shadow)' },
       height: { bar: '44px' },
-      spacing: { bar: '44px', dock: '44px', 'safe-b': 'env(safe-area-inset-bottom)' },
+      // gutter/section follow the density toggle (see index.css header)
+      spacing: { bar: '44px', dock: '44px', 'safe-b': 'env(safe-area-inset-bottom)', gutter: 'var(--gutter)', section: 'var(--gap)' },
       transitionDuration: { 120: '120ms' },
     },
   },

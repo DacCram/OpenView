@@ -99,6 +99,15 @@ class Hub:
         self.binance = BinanceStream(self.publish_tick)
         self.finnhub = FinnhubStream(self.publish_tick)
         self._sync_lock = asyncio.Lock()
+        self._last: dict[str, tuple[float, int, float]] = {}  # symbol -> (price, trade ts, local wall time received)
+
+    def last_tick(self, symbol: str, max_age_s: float = 120.0) -> tuple[float, int] | None:
+        """Most recent upstream trade (price, unix ts) for `symbol` if one arrived within `max_age_s`; used by the provider
+        router to overlay a live price on cached/REST quotes."""
+        hit = self._last.get(symbol.upper())
+        if hit is None or time.time() - hit[2] > max_age_s:
+            return None
+        return hit[0], hit[1]
 
     async def _sync_upstream(self) -> None:
         async with self._sync_lock:
@@ -107,6 +116,10 @@ class Hub:
             await self.finnhub.set_symbols({s for s in wanted if is_finnhub_streamable(s)})
 
     async def publish_tick(self, symbol: str, price: float, ts: int, volume: float | None = None) -> None:
+        self._last[symbol.upper()] = (price, ts, time.time())
+        if len(self._last) > 1000:  # bounded: drop the oldest quarter
+            for k in sorted(self._last, key=lambda k: self._last[k][2])[:250]:
+                del self._last[k]
         msg = {"type": "tick", "symbol": symbol, "price": price, "ts": ts}
         if volume is not None:
             msg["volume"] = volume

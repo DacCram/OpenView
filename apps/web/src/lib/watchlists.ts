@@ -3,7 +3,7 @@
  * legacy single list (/api/watchlist, mapped to the FIRST list) and keep extra lists in localStorage only.
  * Edits are optimistic and serialised through one promise queue so rapid reorders cannot land out of order.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, ApiError } from './api'
 import { WATCHLISTS_PATH, type WatchlistDoc, type WatchlistsResponse } from './apiV2'
 import { useLocalStorage } from './hooks'
@@ -194,4 +194,47 @@ export function useWatchlists(): WatchlistsApi {
 
   return useMemo(() => ({ lists, activeId, active, setActive, addSymbol, removeSymbol, reorder, createList, renameList, deleteList, mode }),
     [lists, activeId, active, setActive, addSymbol, removeSymbol, reorder, createList, renameList, deleteList, mode])
+}
+
+/* ---------- v4 pins: pinned tickers float to the top of every list ---------- */
+export const PINS_KEY = 'ov.wl.pins'
+const PINS_PATH = '/api/prefs/watchlist_pins'
+
+/** Pinned symbols first (in pin order), then the rest in list order. Pure. */
+export function orderWithPins(symbols: string[], pins: string[]): string[] {
+  const set = new Set(symbols)
+  const head = pins.filter((p, i) => set.has(p) && pins.indexOf(p) === i)
+  const hs = new Set(head)
+  return [...head, ...symbols.filter((s) => !hs.has(s))]
+}
+export function togglePin(pins: string[], s: string): string[] {
+  const u = normSymbol(s)
+  return pins.includes(u) ? pins.filter((p) => p !== u) : [...pins, u]
+}
+
+const pinSubs = new Set<() => void>()
+let pinState: string[] = (() => { try { const v = JSON.parse(localStorage.getItem(PINS_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [] } catch { return [] } })()
+let pinTimer: ReturnType<typeof setTimeout> | undefined
+let pinsLoaded = false
+
+function setPins(next: string[]): void {
+  pinState = next
+  try { localStorage.setItem(PINS_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+  pinSubs.forEach((f) => f())
+  clearTimeout(pinTimer)
+  pinTimer = setTimeout(() => { void api(PINS_PATH, { method: 'PUT', json: { json: pinState } }).catch(() => undefined) }, 400)
+}
+function loadPinsOnce(): void {
+  if (pinsLoaded) return
+  pinsLoaded = true
+  void api<{ json: unknown }>(PINS_PATH).then((r) => {
+    if (Array.isArray(r.json)) { pinState = (r.json as unknown[]).filter((x): x is string => typeof x === 'string'); try { localStorage.setItem(PINS_KEY, JSON.stringify(pinState)) } catch { /* ignore */ } pinSubs.forEach((f) => f()) }
+    else if (pinState.length) void api(PINS_PATH, { method: 'PUT', json: { json: pinState } }).catch(() => undefined)
+  }).catch(() => undefined)
+}
+export const getPins = (): string[] => pinState
+export function usePins(): { pins: string[]; toggle: (s: string) => void } {
+  const pins = useSyncExternalStore((f) => { pinSubs.add(f); loadPinsOnce(); return () => { pinSubs.delete(f) } }, () => pinState, () => pinState)
+  const toggle = useCallback((s: string) => setPins(togglePin(pinState, s)), [])
+  return { pins, toggle }
 }

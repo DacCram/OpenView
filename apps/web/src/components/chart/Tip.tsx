@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { portalRoot } from '../../lib/chart/portal'
 
 interface TipProps {
   label: string
@@ -45,7 +46,7 @@ export function Tip({ label, kbd, side = 'bottom', disabled, children }: TipProp
           {label}
           {kbd && <span className="cv-kbd">{kbd}</span>}
         </div>,
-        document.body,
+        portalRoot(),
       )}
     </span>
   )

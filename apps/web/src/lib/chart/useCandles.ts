@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type Candle } from '../api'
+import { api } from '../api'
+import type { CandleV4, CandlesResponse as CandlesMeta } from '../apiV4'
 import { useSyncStatus } from '../status'
 
-export interface CandlesResponse { symbol?: string; interval?: string; candles: Candle[]; stale?: boolean }
+/** v4 candles payload; the freshness fields (asOf/source/session/stale/error) are optional so an older backend still works. */
+export type CandlesResponse = Partial<Omit<CandlesMeta, 'candles'>> & { candles: CandleV4[] }
 export interface CandlesState { data: CandlesResponse | null; error: string | null; loading: boolean; reload: () => void }
 
 /**

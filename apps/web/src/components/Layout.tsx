@@ -1,9 +1,13 @@
 import { useEffect } from 'react'
 import { Link, Outlet, useLocation, useMatch } from 'react-router-dom'
 import { LAST_SYMBOL_KEY, useApp } from '../lib/AppContext'
+import { useGlobalShortcuts } from '../lib/shortcuts'
 import { useTheme } from '../lib/theme'
+import { Cheatsheet } from './Cheatsheet'
 import { CompsModal } from './compare/CompsModal'
-import { RightPanel } from './RightPanel'
+import { Peek } from './Peek'
+import { Sidebar } from './sidebar/Sidebar'
+import { setSheetOpen } from './sidebar/sidebarState'
 import { Spotlight } from './Spotlight'
 import { Toasts } from './Toasts'
 import { NAV, TopBar, activeNav, navPath } from './TopBar'
@@ -17,8 +21,8 @@ function MobileTabs() {
       <span aria-hidden className="absolute top-[-1px] left-0 h-[2px] bg-accent transition-transform duration-200" style={{ width: `${100 / NAV.length}%`, transform: `translateX(${Math.max(idx, 0) * 100}%)`, opacity: idx < 0 ? 0 : 1 }} />
       {NAV.map((n) => (
         <Link key={n.key} to={navPath(n.key)} aria-current={active === n.key ? 'page' : undefined}
-          className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 text-2xs font-medium transition-colors duration-120 ${active === n.key ? 'text-ink' : 'text-ink-3'}`}>
-          {n.icon}<span>{n.label}</span>
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 text-t11 font-medium transition-colors duration-120 ${active === n.key ? 'text-ink' : 'text-ink-3'}`}>
+          {n.icon}<span className="truncate max-w-full px-0.5">{n.label}</span>
         </Link>
       ))}
     </nav>
@@ -30,6 +34,7 @@ export function Layout() {
   const { theme } = useTheme()
   const chart = useMatch('/c/:symbol')
   const { pathname } = useLocation()
+  useGlobalShortcuts()
 
   // remember last viewed symbol for /c
   const sym = chart?.params.symbol
@@ -37,6 +42,8 @@ export function Layout() {
     if (!sym) return
     try { localStorage.setItem(LAST_SYMBOL_KEY, decodeURIComponent(sym).toUpperCase()) } catch { /* ignore */ }
   }, [sym])
+  // the mobile watchlist sheet never survives a navigation
+  useEffect(() => { setSheetOpen(false) }, [pathname])
 
   return (
     <div className="relative h-[100dvh] w-screen max-w-full overflow-hidden flex flex-col bg-canvas">
@@ -46,12 +53,14 @@ export function Layout() {
         {chart ? (
           <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden"><div className="absolute inset-0"><Outlet /></div></main>
         ) : (
-          <main key={pathname} className="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden p-3 pb-[76px] md:p-4 fade-in"><Outlet /></main>
+          <main key={pathname} className="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden px-gutter pt-gutter pb-section fade-in"><Outlet /></main>
         )}
-        <RightPanel />
+        <Sidebar />
       </div>
       <MobileTabs />
       <Spotlight />
+      <Cheatsheet />
+      <Peek />
       <CompsModal />
       <Toasts />
     </div>

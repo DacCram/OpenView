@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type SearchResult } from '../../lib/api'
+import { aliasMatch } from '../../lib/chart/aliases'
 import { IcSearch } from './Icons'
 
 interface Props {
@@ -8,10 +9,12 @@ interface Props {
   /** symbols to hide from results */
   exclude?: string[]
   autoFocus?: boolean
+  /** treat index/crypto nicknames ("SPX", "Nasdaq", "BTC") as a first result */
+  aliases?: boolean
 }
 
 /** Symbol search box backed by /api/search. Enter picks the first result (or the typed symbol if the API is down). */
-export function SymbolSearch({ onPick, placeholder = 'Search symbol', exclude = [], autoFocus = true }: Props) {
+export function SymbolSearch({ onPick, placeholder = 'Search symbol', exclude = [], autoFocus = true, aliases = false }: Props) {
   const [q, setQ] = useState('')
   const [res, setRes] = useState<SearchResult[]>([])
   const [busy, setBusy] = useState(false)
@@ -34,7 +37,11 @@ export function SymbolSearch({ onPick, placeholder = 'Search symbol', exclude = 
     return () => { alive = false; clearTimeout(id) }
   }, [q])
 
-  const shown = res.filter((r) => !exclude.includes(r.symbol.toUpperCase()))
+  const hit = aliases ? aliasMatch(q) : null
+  const rest = res.filter((r) => !exclude.includes(r.symbol.toUpperCase()) && r.symbol.toUpperCase() !== hit?.symbol)
+  const shown: SearchResult[] = hit && !exclude.includes(hit.symbol)
+    ? [{ symbol: hit.symbol, name: hit.name, exchange: 'Index', type: '' } as SearchResult, ...rest]
+    : rest
   const pick = (s: string, n?: string) => { onPick(s.toUpperCase(), n); setQ('') }
 
   return (

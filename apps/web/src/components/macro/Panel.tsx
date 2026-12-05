@@ -17,9 +17,9 @@ export function Section({ id, title, right, children, className = '', bodyClass 
   )
 }
 
-/** Text link with arrow, e.g. "See all →". Internal route when `to` is given. */
+/** Quiet text link, e.g. "See all" (no trailing arrow). Internal route when `to` is given. */
 export function SeeAll({ to, href, children = 'See all', onClick }: { to?: string; href?: string; children?: ReactNode; onClick?: () => void }) {
-  const inner = <>{children} <span aria-hidden>→</span></>
+  const inner = <>{children}</>
   if (to) return <Link to={to} className="ed-link">{inner}</Link>
   if (href) return <a href={href} className="ed-link">{inner}</a>
   return <button type="button" onClick={onClick} className="ed-link">{inner}</button>

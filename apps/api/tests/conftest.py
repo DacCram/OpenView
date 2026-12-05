@@ -10,7 +10,13 @@ from openview.db import Database, set_db
 
 
 @pytest.fixture(autouse=True)
-def fresh_db():
+def fresh_db(monkeypatch):
+    from openview.config import settings
+    from openview.providers import market_router
+
+    # never let a developer's local .env key make the suite call Finnhub; tests that need a key set it themselves
+    monkeypatch.setattr(settings, "finnhub_api_key", "")
+    market_router.reset_state()
     db = Database(":memory:")
     set_db(db)
     cache._inflight.clear()
